@@ -18,3 +18,5 @@ tmp/
 
 # Local AI credentials
 config/ai.local.php
+
+api/ai.local.php

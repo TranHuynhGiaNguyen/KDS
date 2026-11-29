@@ -1,4 +1,5 @@
 <?php
+
 /**
  * SmartDine - Báo cáo Hiệu suất Bếp (Kitchen Performance Metrics).
  *
@@ -9,7 +10,8 @@
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/kitchen.php';
 
-function getKitchenMetricsDb(): PDO {
+function getKitchenMetricsDb(): PDO
+{
     return getDbConnection();
 }
 
@@ -20,7 +22,8 @@ function getKitchenMetricsDb(): PDO {
  * @param string $endDate   Định dạng Y-m-d
  * @return array
  */
-function getKitchenPerformanceReport(string $startDate, string $endDate): array {
+function getKitchenPerformanceReport(string $startDate, string $endDate): array
+{
     $pdo = getKitchenMetricsDb();
     if (!$pdo) {
         return [
@@ -44,7 +47,7 @@ function getKitchenPerformanceReport(string $startDate, string $endDate): array 
     $kpiStmt = $pdo->prepare("
         SELECT 
             COUNT(*) AS total_completed,
-            ROUND(AVG(TIMESTAMPDIFF(SECOND, COALESCE(cooking_at, sent_at), done_at) / 60), 1) AS avg_cook_minutes,
+            ROUND(AVG(TIMESTAMPDIFF(SECOND, sent_at, done_at) / 60), 1) AS avg_cook_minutes,
             ROUND(AVG(TIMESTAMPDIFF(SECOND, sent_at, done_at) / 60), 1) AS avg_wait_minutes,
             SUM(CASE WHEN TIMESTAMPDIFF(MINUTE, sent_at, done_at) < 15 THEN 1 ELSE 0 END) AS on_time_count,
             SUM(CASE WHEN TIMESTAMPDIFF(MINUTE, sent_at, done_at) >= 15 THEN 1 ELSE 0 END) AS delayed_count
@@ -69,7 +72,7 @@ function getKitchenPerformanceReport(string $startDate, string $endDate): array 
             COUNT(*) AS total_cooked,
             SUM(CASE WHEN TIMESTAMPDIFF(MINUTE, i.`sent_at`, i.`done_at`) >= 15 THEN 1 ELSE 0 END) AS delayed_count,
             ROUND(AVG(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS avg_wait_minutes,
-            ROUND(AVG(TIMESTAMPDIFF(SECOND, COALESCE(i.`cooking_at`, i.`sent_at`), i.`done_at`) / 60), 1) AS avg_cook_minutes,
+            ROUND(AVG(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS avg_cook_minutes,
             MAX(TIMESTAMPDIFF(MINUTE, i.`sent_at`, i.`done_at`)) AS max_wait_minutes,
             COALESCE(
                 (SELECT d.`station` FROM `dishes` d WHERE d.`name` = i.`item_name` ORDER BY d.`id` LIMIT 1),
@@ -109,9 +112,9 @@ function getKitchenPerformanceReport(string $startDate, string $endDate): array 
             i.`item_name`,
             COUNT(*) AS total_cooked,
             SUM(i.`qty`) AS total_qty,
-            ROUND(MIN(TIMESTAMPDIFF(SECOND, COALESCE(i.`cooking_at`, i.`sent_at`), i.`done_at`) / 60), 1) AS min_cook_minutes,
-            ROUND(AVG(TIMESTAMPDIFF(SECOND, COALESCE(i.`cooking_at`, i.`sent_at`), i.`done_at`) / 60), 1) AS avg_cook_minutes,
-            ROUND(MAX(TIMESTAMPDIFF(SECOND, COALESCE(i.`cooking_at`, i.`sent_at`), i.`done_at`) / 60), 1) AS max_cook_minutes,
+            ROUND(MIN(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS min_cook_minutes,
+            ROUND(AVG(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS avg_cook_minutes,
+            ROUND(MAX(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS max_cook_minutes,
             ROUND(AVG(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS avg_wait_minutes,
             SUM(CASE WHEN TIMESTAMPDIFF(MINUTE, i.`sent_at`, i.`done_at`) < 15 THEN 1 ELSE 0 END) AS on_time_count,
             SUM(CASE WHEN TIMESTAMPDIFF(MINUTE, i.`sent_at`, i.`done_at`) >= 15 THEN 1 ELSE 0 END) AS delayed_count,
@@ -178,7 +181,7 @@ function getKitchenPerformanceReport(string $startDate, string $endDate): array 
                 'hot'
             ) AS `station`,
             COUNT(*) AS total_cooked,
-            ROUND(AVG(TIMESTAMPDIFF(SECOND, COALESCE(i.`cooking_at`, i.`sent_at`), i.`done_at`) / 60), 1) AS avg_cook_minutes,
+            ROUND(AVG(TIMESTAMPDIFF(SECOND, i.`sent_at`, i.`done_at`) / 60), 1) AS avg_cook_minutes,
             SUM(CASE WHEN TIMESTAMPDIFF(MINUTE, i.`sent_at`, i.`done_at`) < 15 THEN 1 ELSE 0 END) AS on_time_count
         FROM `order_items` i
         WHERE i.`done_at` IS NOT NULL
