@@ -11,10 +11,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const actorId = Number(root.dataset.userId);
 
     const roles = {
-        admin: 'Admin',
+        admin: 'Quản trị viên',
         shift_manager: 'Quản lý ca',
         staff: 'Phục vụ',
-        kitchen: 'Bếp'
+        kitchen: 'Bếp KDS'
     };
 
     const statuses = {
@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', () => {
         employees.forEach(employee => {
             const row = document.createElement('tr');
 
-            cell(row, employee.id);
+            cell(row, employee.employee_code);
             cell(row, employee.fullname);
             cell(row, roles[employee.role] || employee.role);
             cell(row, formatDateTime(employee.check_in_at));
@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', () => {
             .filter(e => !role || e.role === role)
             .forEach(e => {
                 select.add(new Option(
-                    `${e.fullname} (#${e.id})`,
+                    `${e.employee_code} - ${e.fullname}`,
                     String(e.id)
                 ));
             });
@@ -212,7 +212,7 @@ document.addEventListener('DOMContentLoaded', () => {
         data.rows.forEach(item => {
             const row = document.createElement('tr');
 
-            cell(row, item.fullname);
+            cell(row, `${item.employee_code} - ${item.fullname}`);
             cell(row, roles[item.role] || item.role);
             cell(row, formatDateTime(item.check_in_at));
             cell(row, formatDateTime(item.check_out_at));
@@ -272,7 +272,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function openAdjust(item) {
         $('am-adjust-id').value = item.id;
-        $('am-adjust-name').textContent = item.fullname;
+        $('am-adjust-name').textContent = `${item.employee_code} - ${item.fullname}`;
 
         $('am-adjust-in').value =
             item.check_in_at.replace(' ', 'T');
@@ -354,9 +354,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     'Ra ca mới: ' +
                     formatDateTime(item.new_check_out_at),
                     'Người điều chỉnh: ' +
-                    (item.adjusted_by_name
-                        ? `${item.adjusted_by_name} (ID: ${item.adjusted_by})`
-                        : `ID: ${item.adjusted_by ?? '—'}`),
+                    `${item.adjusted_by_code || '—'} - ${item.adjusted_by_name || '—'}`,
                     'Lý do: ' + (item.reason || '—')
                 ].join('\n');
 

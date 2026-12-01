@@ -841,7 +841,16 @@ function getAllUsers($filterRole = '', $filterStatus = '', $search = '') {
     $pdo = getDbConnection();
     if (!$pdo) return [];
 
-    $sql = "SELECT id, username, fullname, role, phone, email, status, last_login, created_at, updated_at FROM `users` WHERE 1=1";
+    $sql = "SELECT id, employee_code, username, fullname, role, phone, email, status, last_login, created_at, updated_at,
+        EXISTS (
+            SELECT 1 FROM employee_attendance ea
+            WHERE ea.user_id = users.id
+        ) AS has_attendance,
+        EXISTS (
+            SELECT 1 FROM attendance_adjustments aa
+            WHERE aa.adjusted_by = users.id
+        ) AS has_adjustments
+        FROM `users` WHERE 1=1";
     $params = [];
 
     if (!empty($filterRole)) {
@@ -855,15 +864,15 @@ function getAllUsers($filterRole = '', $filterStatus = '', $search = '') {
     }
 
     if (!empty($search)) {
-        $sql .= " AND (`fullname` LIKE :search1 OR `username` LIKE :search2 OR `phone` LIKE :search3 OR `email` LIKE :search4)";
+        $sql .= " AND (`fullname` LIKE :search1 OR `username` LIKE :search2 OR `phone` LIKE :search3 OR `email` LIKE :search4 OR `employee_code` LIKE :search5)";
         $term = "%" . trim($search) . "%";
         $params[':search1'] = $term;
         $params[':search2'] = $term;
         $params[':search3'] = $term;
-        $params[':search4'] = $term;
+        $params[':search4'] = $term; $params[':search5'] = $term;
     }
 
-    $sql .= " ORDER BY id ASC";
+    $sql .= " ORDER BY CHAR_LENGTH(employee_code), employee_code ASC";
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     return $stmt->fetchAll();

@@ -62,8 +62,8 @@
     font-size: 32px;
 }
 
-.am-blue {
-    color: #2563eb;
+.am-brand {
+    color: #c2410c;
 }
 
 .am-green {
@@ -188,8 +188,8 @@
 }
 
 .am-primary {
-    background: #2563eb;
-    border-color: #2563eb;
+    background: #c2410c;
+    border-color: #c2410c;
     color: #fff;
 }
 
@@ -260,8 +260,8 @@
     padding: 12px;
     margin-bottom: 16px;
     border-radius: 8px;
-    background: #eff6ff;
-    color: #1d4ed8;
+    background: #fff7ed;
+    color: #c2410c;
 }
 
 #am-message.am-error,
@@ -276,9 +276,9 @@
 }
 
 .am-tabs .am-active {
-    background: #2563eb;
+    background: #c2410c;
     color: #fff;
-    border-color: #2563eb;
+    border-color: #c2410c;
 }
 
 .am-page[hidden],

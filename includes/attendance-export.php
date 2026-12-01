@@ -21,7 +21,7 @@ function attendanceExportRole(string $role): string
         'admin' => 'Quản trị viên',
         'shift_manager' => 'Quản lý ca',
         'staff' => 'Phục vụ',
-        'kitchen' => 'Bếp'
+        'kitchen' => 'Bếp KDS'
     ][$role] ?? $role;
 }
 
@@ -198,6 +198,7 @@ function attendanceBuildSpreadsheet(
         }
 
         $summary[$id] = [
+            'code' => $employee['employee_code'],
             'name' => $employee['fullname'],
             'role' => $employee['role'],
             'days' => [],
@@ -214,6 +215,7 @@ function attendanceBuildSpreadsheet(
         // Giữ cả lịch sử của nhân viên đã ngừng hoạt động.
         if (!isset($summary[$id])) {
             $summary[$id] = [
+                'code' => $item['employee_code'],
                 'name' => $item['fullname'],
                 'role' => $item['role'],
                 'days' => [],
@@ -266,7 +268,7 @@ function attendanceBuildSpreadsheet(
 
         $details[] = [
             (int) $item['id'],
-            $id,
+            $item['employee_code'],
             $item['fullname'],
             attendanceExportRole($item['role']),
             $item['check_in_at'],
@@ -286,13 +288,13 @@ function attendanceBuildSpreadsheet(
         foreach ($history as $entry) {
             $adjustments[] = [
                 (int) $item['id'],
-                $id,
+                $item['employee_code'],
                 $item['fullname'],
                 $entry['old_check_in_at'],
                 $entry['old_check_out_at'] ?? '',
                 $entry['new_check_in_at'],
                 $entry['new_check_out_at'] ?? '',
-                (int) $entry['adjusted_by'],
+                $entry['adjusted_by_code'],
                 $entry['adjusted_by_name'] ?? '',
                 $entry['reason'],
                 $entry['created_at']
@@ -300,13 +302,15 @@ function attendanceBuildSpreadsheet(
         }
     }
 
-    ksort($summary);
+    uasort($summary, static function ($a, $b): int {
+        return strnatcmp($a['code'], $b['code']);
+    });
 
     $summaryRows = [];
 
     foreach ($summary as $id => $employee) {
         $summaryRows[] = [
-            $id,
+            $employee['code'],
             $employee['name'],
             attendanceExportRole($employee['role']),
             count($employee['days']),
@@ -334,7 +338,7 @@ function attendanceBuildSpreadsheet(
         'TỔNG HỢP GIỜ CÔNG NHÂN VIÊN',
         $period,
         [
-            'ID nhân viên',
+            'Mã nhân viên',
             'Họ và tên',
             'Vai trò',
             'Số ngày làm việc',
@@ -406,7 +410,7 @@ function attendanceBuildSpreadsheet(
         $period,
         [
             'ID ca',
-            'ID nhân viên',
+            'Mã nhân viên',
             'Họ và tên',
             'Vai trò',
             'Giờ vào ca',
@@ -428,13 +432,13 @@ function attendanceBuildSpreadsheet(
         $period,
         [
             'ID ca',
-            'ID nhân viên',
+            'Mã nhân viên',
             'Nhân viên',
             'Vào ca cũ',
             'Ra ca cũ',
             'Vào ca mới',
             'Ra ca mới',
-            'ID người điều chỉnh',
+            'Mã người điều chỉnh',
             'Người điều chỉnh',
             'Lý do',
             'Thời gian điều chỉnh'

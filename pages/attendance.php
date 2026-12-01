@@ -10,6 +10,14 @@ if (!isLoggedIn()) {
     exit('Vui lòng đăng nhập.');
 }
 
+$attendanceIdentityStmt = getDbConnection()->prepare(
+    'SELECT employee_code, fullname FROM users WHERE id = ?'
+);
+$attendanceIdentityStmt->execute([
+    (int) ($_SESSION['user_id'] ?? 0)
+]);
+$attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
+
 ?>
 <?php if (in_array(currentRole(), ['admin', 'shift_manager'], true)): ?>
     <nav class="am-tabs" aria-label="Chức năng chấm công">
@@ -53,12 +61,12 @@ if (!isLoggedIn()) {
 
             <div>
                 <h3><?= htmlspecialchars(
-                        $_SESSION['fullname'] ?? 'Nhân viên',
+                        $attendanceIdentity['fullname'] ?? ($_SESSION['fullname'] ?? 'Nhân viên'),
                         ENT_QUOTES,
                         'UTF-8'
                     ) ?></h3>
 
-                <p>Chấm công cá nhân</p>
+                <p>Mã NV: <?= htmlspecialchars($attendanceIdentity['employee_code'] ?? '—', ENT_QUOTES, 'UTF-8') ?> · Chấm công cá nhân</p>
             </div>
         </div>
 

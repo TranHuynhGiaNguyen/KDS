@@ -4327,3 +4327,109 @@ hr {
     flex-shrink: 0;
   }
 }
+
+
+/* KDS USERS TABLET UI */
+
+.users-panel {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+}
+
+.users-panel .table-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.users-panel .action-buttons-group {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.users-panel .btn-delete-user:disabled {
+    background: #f1f5f9;
+    color: #94a3b8;
+    border-color: #e2e8f0;
+    cursor: not-allowed;
+    transform: none;
+}
+
+.user-delete-reason {
+    display: block;
+    flex-basis: 100%;
+    max-width: 210px;
+    color: #64748b;
+    font-size: 11px;
+    line-height: 1.5;
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 1180px) {
+    .users-panel {
+        padding: 16px;
+    }
+
+    .users-panel .users-table {
+        min-width: 900px;
+    }
+
+    .users-panel .users-table th,
+    .users-panel .users-table td {
+        padding: 12px 10px;
+    }
+
+    .users-panel .btn-icon {
+        width: 44px;
+        height: 44px;
+        flex-shrink: 0;
+    }
+
+    .users-panel .action-buttons-group {
+        min-width: 100px;
+        max-width: 210px;
+        gap: 8px;
+    }
+
+    .users-panel .user-profile-name,
+    .users-panel .contact-meta {
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+
+    .user-filter-bar {
+        align-items: stretch;
+    }
+
+    .user-filter-bar input,
+    .user-filter-bar select,
+    .user-filter-bar button {
+        min-height: 44px;
+    }
+
+    .user-stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .custom-modal-dialog {
+        max-width: 100%;
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+}
+
+@media (max-width: 600px) {
+    .users-panel {
+        padding: 12px;
+    }
+
+    .user-filter-bar .search-input-wrap,
+    .user-filter-bar .select-wrapper {
+        width: 100%;
+        min-width: 0;
+    }
+}

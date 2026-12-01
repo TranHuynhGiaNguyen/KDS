@@ -31,7 +31,7 @@ if (
     </header>
 
     <div class="am-stats">
-        <div class="am-stat am-blue">
+        <div class="am-stat am-brand">
             <span>Tổng nhân viên</span>
             <strong id="am-total">—</strong>
         </div>
@@ -61,7 +61,7 @@ if (
             <table class="am-table">
                 <thead>
                     <tr>
-                        <th>ID</th>
+                        <th>Mã NV</th>
                         <th>Nhân viên</th>
                         <th>Vai trò</th>
                         <th>Vào ca</th>
@@ -91,10 +91,10 @@ if (
                 Vai trò
                 <select id="am-role">
                     <option value="">Tất cả vai trò</option>
-                    <option value="admin">Admin</option>
+                    <option value="admin">Quản trị viên</option>
                     <option value="shift_manager">Quản lý ca</option>
                     <option value="staff">Phục vụ</option>
-                    <option value="kitchen">Bếp</option>
+                    <option value="kitchen">Bếp KDS</option>
                 </select>
             </label>
 

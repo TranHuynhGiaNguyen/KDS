@@ -333,8 +333,21 @@ $stats = getUserStats();
         <?php else: ?>
           <?php foreach ($users as $u): 
             $isSelf = ((int)$u['id'] === (int)$_SESSION['user_id']);
+            $hasAttendance = !empty($u['has_attendance']);
+            $hasAdjustments = !empty($u['has_adjustments']);
+            $deleteBlocked = $hasAttendance || $hasAdjustments;
+
+            $deleteReason = $hasAttendance && $hasAdjustments
+                ? 'Đã có lịch sử chấm công và điều chỉnh.'
+                : ($hasAttendance
+                    ? 'Đã có lịch sử chấm công.'
+                    : 'Đã có lịch sử điều chỉnh.');
+
+            if ($deleteBlocked) {
+                $deleteReason .= ' Hãy khóa tài khoản thay thế.';
+            }
             $initial = mb_substr($u['fullname'], 0, 1, 'UTF-8');
-            $code = 'NV' . str_pad($u['id'], 3, '0', STR_PAD_LEFT);
+            $code = htmlspecialchars($u['employee_code'], ENT_QUOTES, 'UTF-8');
             $lastLoginFormatted = !empty($u['last_login']) ? date('H:i d/m/Y', strtotime($u['last_login'])) : 'Chưa đăng nhập';
           ?>
             <tr class="<?= $u['status'] === 'inactive' ? 'row-inactive' : '' ?>">
@@ -424,7 +437,8 @@ $stats = getUserStats();
                     <button type="button" class="btn-icon btn-delete-user"
                             data-id="<?= $u['id'] ?>"
                             data-fullname="<?= htmlspecialchars($u['fullname']) ?>"
-                            title="Xóa tài khoản">
+                            <?= $deleteBlocked ? 'disabled aria-disabled="true"' : '' ?>
+                            title="<?= htmlspecialchars($deleteBlocked ? $deleteReason : 'Xóa tài khoản', ENT_QUOTES, 'UTF-8') ?>">
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                     </button>
                   <?php endif; ?>

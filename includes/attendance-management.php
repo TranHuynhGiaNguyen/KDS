@@ -64,7 +64,7 @@ function attendanceManagerOverview(
     attendanceRequireManager($pdo, $actorId);
 
     $stmt = $pdo->query(
-        "SELECT u.id,
+        "SELECT u.id, u.employee_code,
                 u.fullname,
                 u.role,
                 a.id AS attendance_id,
@@ -88,7 +88,7 @@ function attendanceManagerOverview(
          LEFT JOIN employee_attendance a
             ON a.open_user_id = u.id
          WHERE u.status = 'active'
-         ORDER BY u.fullname, u.id"
+         ORDER BY CHAR_LENGTH(u.employee_code), u.employee_code"
     );
 
     $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -168,7 +168,7 @@ function attendanceManagerReport(
 
     $sql = "
         SELECT a.id,
-               a.user_id,
+               a.user_id, u.employee_code,
                u.fullname,
                u.role,
                a.check_in_at,
@@ -525,7 +525,7 @@ function attendanceManagerAdjustmentHistory(
 
     $stmt = $pdo->prepare(
         "SELECT a.*,
-                u.fullname AS adjusted_by_name
+                u.fullname AS adjusted_by_name, u.employee_code AS adjusted_by_code
          FROM attendance_adjustments a
          INNER JOIN users u
             ON u.id = a.adjusted_by
