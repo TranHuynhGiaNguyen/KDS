@@ -4,6 +4,7 @@ require_role(WAREHOUSE_MANAGE_ROLES);
 require_once __DIR__ . '/../config.php';
 
 $message = '';
+$messageType = 'warning';
 $name = '';
 $sku = '';
 $quantity = 0;
@@ -17,11 +18,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $validQty = filter_var($rawQty, FILTER_VALIDATE_INT);
 
     if ($name === '' || $sku === '') {
-        $message = '⚠️ Vui lòng nhập đầy đủ Mã và Tên sản phẩm!';
+        $messageType = 'warning';
+        $message = 'Vui lòng nhập đầy đủ Mã và Tên sản phẩm!';
     } elseif (mb_strlen($name) > 100 || mb_strlen($sku) > 50) {
-        $message = '⚠️ Tên sản phẩm (tối đa 100 ký tự) hoặc Mã (tối đa 50 ký tự) vượt quá độ dài cho phép!';
+        $messageType = 'warning';
+        $message = 'Tên sản phẩm (tối đa 100 ký tự) hoặc Mã (tối đa 50 ký tự) vượt quá độ dài cho phép!';
     } elseif ($validQty === false || $validQty < 0) {
-        $message = '⚠️ Số lượng phải là số nguyên không âm!';
+        $messageType = 'warning';
+        $message = 'Số lượng phải là số nguyên không âm!';
     } else {
         $quantity = (int) $validQty;
         $zeroPrice = 0.0;
@@ -47,20 +51,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $conn->commit();
-            set_flash('inventory_success', '✅ Đã thêm sản phẩm "' . $name . '" thành công!');
+            set_flash('inventory_success', 'Đã thêm sản phẩm "' . $name . '" thành công!');
             redirect_to('inventory/inventory.php');
         } catch (mysqli_sql_exception $e) {
             $conn->rollback();
+            $messageType = 'error';
             if ((int) $e->getCode() === 1062) {
-                $message = '❌ Mã sản phẩm đã tồn tại trong kho!';
+                $message = 'Mã sản phẩm đã tồn tại trong kho!';
             } else {
                 error_log('product_add error: ' . $e->getMessage());
-                $message = '❌ Không thể thêm sản phẩm. Vui lòng thử lại.';
+                $message = 'Không thể thêm sản phẩm. Vui lòng thử lại.';
             }
         } catch (Throwable $e) {
             $conn->rollback();
             error_log('product_add unexpected error: ' . $e->getMessage());
-            $message = '❌ Có lỗi xảy ra khi thêm sản phẩm.';
+            $messageType = 'error';
+            $message = 'Có lỗi xảy ra khi thêm sản phẩm.';
         }
     }
 }
@@ -85,23 +91,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="dash-header">
     <div>
       <span class="eyebrow">SMARTDINE PRODUCT CATALOG</span>
-      <h1>➕ Thêm sản phẩm mới</h1>
+      <h1 class="wh-title-with-icon"><?= warehouse_svg('plus', 24) ?><span>Thêm sản phẩm mới</span></h1>
       <p>Khai báo nhanh mặt hàng với Mã, Tên SP và số lượng tồn ban đầu.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">← Quay lại tồn kho</a>
+      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline"><?= warehouse_svg('arrow-left', 16) ?><span>Quay lại tồn kho</span></a>
     </div>
   </div>
 
-  <?php if ($message !== ''): ?>
-    <div class="flash-alert <?= strpos($message, '❌') !== false ? 'flash-error' : 'flash-warning' ?>">
-      <?= e($message) ?>
-    </div>
-  <?php endif; ?>
+  <?= warehouse_flash_alert($messageType, $message) ?>
 
   <div class="panel">
     <div class="panel-title">
-      <h2>📝 Thông tin sản phẩm</h2>
+      <h2 class="wh-title-with-icon"><?= warehouse_svg('file-text', 18) ?><span>Thông tin sản phẩm</span></h2>
     </div>
 
     <form method="POST" action="" class="form">
@@ -122,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
 
       <div style="display:flex;gap:10px;margin-top:6px;">
-        <button type="submit" class="btn btn-primary">Lưu sản phẩm</button>
+        <button type="submit" class="btn btn-primary"><?= warehouse_svg('save', 16) ?><span>Lưu sản phẩm</span></button>
         <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">Hủy</a>
       </div>
     </form>

@@ -12,7 +12,7 @@ $successMsg = get_flash('inventory_success') ?? get_flash('products_success') ??
 
 $successParam = $_GET['success'] ?? '';
 if ($successMsg === '' && $successParam === 'stock_in') {
-    $successMsg = '✅ Nhập kho thành công!';
+    $successMsg = 'Nhập kho thành công!';
 }
 
 try {
@@ -119,20 +119,15 @@ $clearSearchQuery = http_build_query(array_filter([
       <p>Danh sách mặt hàng, tồn kho hiện tại và thao tác nhập kho / import Excel nhanh gọn cho bếp và quầy.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(warehouse_url('inventory/daily_stock.php')) ?>" class="btn btn-primary-tool">📅 Tồn theo ngày</a>
-      <a href="<?= e(warehouse_url('products/product_add.php')) ?>" class="btn btn-outline">➕ Thêm SP</a>
-      <a href="<?= e(warehouse_url('inventory/inventory_import.php')) ?>" class="btn btn-outline">📄 Import Excel</a>
-      <a href="<?= e(warehouse_url('inventory/stock_in.php')) ?>" class="btn btn-success">📥 Nhập kho</a>
+      <a href="<?= e(warehouse_url('inventory/daily_stock.php')) ?>" class="btn btn-primary-tool"><?= warehouse_svg('calendar', 16) ?><span>Tồn theo ngày</span></a>
+      <a href="<?= e(warehouse_url('products/product_add.php')) ?>" class="btn btn-outline"><?= warehouse_svg('plus', 16) ?><span>Thêm SP</span></a>
+      <a href="<?= e(warehouse_url('inventory/inventory_import.php')) ?>" class="btn btn-outline"><?= warehouse_svg('file-text', 16) ?><span>Import Excel</span></a>
+      <a href="<?= e(warehouse_url('inventory/stock_in.php')) ?>" class="btn btn-success"><?= warehouse_svg('download', 16) ?><span>Nhập kho</span></a>
     </div>
   </div>
 
-  <?php if ($successMsg !== ''): ?>
-    <div class="flash-alert flash-success"><?= e($successMsg) ?></div>
-  <?php endif; ?>
-
-  <?php if ($errorMsg !== ''): ?>
-    <div class="flash-alert flash-error"><?= e($errorMsg) ?></div>
-  <?php endif; ?>
+  <?= warehouse_flash_alert('success', $successMsg) ?>
+  <?= warehouse_flash_alert('error', $errorMsg) ?>
 
   <div class="revenue-stats-grid">
     <a href="?filter=all" class="revenue-stat-card <?= $filter === 'all' ? 'active' : '' ?>">
@@ -174,17 +169,14 @@ $clearSearchQuery = http_build_query(array_filter([
 
   <div class="panel">
     <div class="panel-title">
-      <h2>📋 Danh sách Tồn kho (<?= $totalFiltered ?> sản phẩm)</h2>
+      <h2 class="wh-title-with-icon"><?= warehouse_svg('clipboard', 18) ?><span>Danh sách Tồn kho (<?= $totalFiltered ?> sản phẩm)</span></h2>
     </div>
 
     <form method="get" class="user-filter-bar">
       <input type="hidden" name="filter" value="<?= e($filter) ?>">
 
       <div class="search-input-wrap">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-        </svg>
+        <?= warehouse_svg('search', 16) ?>
         <input type="text" name="search" placeholder="Tìm theo tên sản phẩm, mã..." value="<?= e($search) ?>">
       </div>
 
@@ -231,12 +223,12 @@ $clearSearchQuery = http_build_query(array_filter([
               </td>
               <td>
                 <div class="product-actions" style="flex-wrap:wrap;">
-                  <a class="btn-link-action" style="color:var(--green);" href="<?= e(warehouse_url('inventory/stock_in.php?product_id=' . (int) $product['id'])) ?>">📥 Nhập</a>
-                  <a class="btn-link-action" href="<?= e(warehouse_url('products/product_edit.php?id=' . (int) $product['id'])) ?>">✏️ Sửa</a>
+                  <a class="btn-link-action" style="color:var(--green);" href="<?= e(warehouse_url('inventory/stock_in.php?product_id=' . (int) $product['id'])) ?>"><?= warehouse_svg('download', 14) ?><span>Nhập</span></a>
+                  <a class="btn-link-action" href="<?= e(warehouse_url('products/product_edit.php?id=' . (int) $product['id'])) ?>"><?= warehouse_svg('edit', 14) ?><span>Sửa</span></a>
                   <form method="POST" action="<?= e(warehouse_url('products/product_delete.php')) ?>" style="display:inline;" onsubmit="return confirm('Xóa sản phẩm này khỏi kho?');">
                     <?= csrf_field() ?>
                     <input type="hidden" name="id" value="<?= (int) $product['id'] ?>">
-                    <button type="submit" class="btn-link-action btn-link-danger">🗑️ Xóa</button>
+                    <button type="submit" class="btn-link-action btn-link-danger"><?= warehouse_svg('trash', 14) ?><span>Xóa</span></button>
                   </form>
                 </div>
               </td>
@@ -246,11 +238,11 @@ $clearSearchQuery = http_build_query(array_filter([
           <tr>
             <td colspan="5" style="text-align: center; color: var(--muted); padding: 36px;">
               <?php if ($search !== ''): ?>
-                🔍 Không tìm thấy sản phẩm nào với từ khóa "<?= e($search) ?>"
+                <div class="wh-empty-inline"><?= warehouse_svg('search', 18) ?><span>Không tìm thấy sản phẩm nào với từ khóa "<?= e($search) ?>"</span></div>
               <?php elseif ($filter === 'out_of_stock'): ?>
-                ✅ Không có sản phẩm nào hết hàng
+                <div class="wh-empty-inline"><?= warehouse_svg('check-circle', 18) ?><span>Không có sản phẩm nào hết hàng</span></div>
               <?php else: ?>
-                📦 Chưa có sản phẩm nào trong kho
+                <div class="wh-empty-inline"><?= warehouse_svg('package', 18) ?><span>Chưa có sản phẩm nào trong kho</span></div>
               <?php endif; ?>
             </td>
           </tr>

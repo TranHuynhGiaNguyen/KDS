@@ -62,6 +62,8 @@ function attendanceManagerOverview(
     int $actorId
 ): array {
     attendanceRequireManager($pdo, $actorId);
+    ensureAttendanceQrSchema($pdo);
+    ensureAttendanceQrSchema($pdo);
 
     $stmt = $pdo->query(
         "SELECT u.id, u.employee_code,
@@ -70,6 +72,8 @@ function attendanceManagerOverview(
                 a.id AS attendance_id,
                 a.check_in_at,
                 a.check_out_at,
+                a.check_in_method,
+                a.check_out_method,
                 CASE
                     WHEN a.id IS NOT NULL
                     THEN 'working'
@@ -125,6 +129,8 @@ function attendanceManagerReport(
     string $role = ''
 ): array {
     attendanceRequireManager($pdo, $actorId);
+    ensureAttendanceQrSchema($pdo);
+    ensureAttendanceQrSchema($pdo);
 
     attendanceValidateDate($from);
     attendanceValidateDate($to);
@@ -173,6 +179,8 @@ function attendanceManagerReport(
                u.role,
                a.check_in_at,
                a.check_out_at,
+               a.check_in_method,
+               a.check_out_method,
                CASE
                    WHEN a.check_out_at IS NULL
                    THEN NULL
@@ -285,6 +293,7 @@ function attendanceManagerAdjust(
     string $reason
 ): array {
     attendanceRequireManager($pdo, $actorId);
+    ensureAttendanceQrSchema($pdo);
 
     $reason = trim($reason);
 
@@ -486,7 +495,11 @@ function attendanceManagerAdjust(
         $stmt = $pdo->prepare(
             "UPDATE employee_attendance
              SET check_in_at = ?,
-                 check_out_at = ?
+                 check_out_at = ?,
+                 check_out_method = CASE
+                     WHEN check_out_at IS NULL THEN 'manager_adjust'
+                     ELSE check_out_method
+                 END
              WHERE id = ?"
         );
 
@@ -522,6 +535,7 @@ function attendanceManagerAdjustmentHistory(
     int $attendanceId
 ): array {
     attendanceRequireManager($pdo, $actorId);
+    ensureAttendanceQrSchema($pdo);
 
     $stmt = $pdo->prepare(
         "SELECT a.*,

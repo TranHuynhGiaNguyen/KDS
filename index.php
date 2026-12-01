@@ -495,6 +495,12 @@ if ($pageFile !== '' && !is_file($pageFile)) {
     <?php endif; ?>
 
     <?php if ($page === 'attendance'): ?>
+        <script defer
+            src="<?= htmlspecialchars(
+                        assetUrl('assets/js/vendor/qrcode.js'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>"></script>
         <link rel="stylesheet"
             href="<?= htmlspecialchars(
                         assetUrl('assets/css/attendance-management.css'),

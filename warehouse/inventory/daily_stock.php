@@ -13,7 +13,7 @@ $errorMsg = get_flash('daily_stock_error') ?? '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf();
     if (!can_manage_warehouse()) {
-        set_flash('daily_stock_error', '❌ Chỉ Quản trị viên hoặc Quản lý ca mới có quyền chốt tồn cuối ngày.');
+        set_flash('daily_stock_error', 'Chỉ Quản trị viên hoặc Quản lý ca mới có quyền chốt tồn cuối ngày.');
         redirect_to('inventory/daily_stock.php?date=' . urlencode($selectedDate));
     }
 
@@ -31,11 +31,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             current_username(),
             $syncProductStock
         );
-        set_flash('daily_stock_success', '✅ Đã lưu và chốt tồn kho cuối ngày ' . date('d/m/Y', strtotime($postDate)) . ' cho ' . $count . ' mặt hàng.');
+        set_flash('daily_stock_success', 'Đã lưu và chốt tồn kho cuối ngày ' . date('d/m/Y', strtotime($postDate)) . ' cho ' . $count . ' mặt hàng.');
         redirect_to('inventory/daily_stock.php?date=' . urlencode($postDate));
     } catch (Throwable $e) {
         error_log('daily_stock save error: ' . $e->getMessage());
-        $errorMsg = '❌ Không lưu được tồn theo ngày. Vui lòng thử lại.';
+        $errorMsg = 'Không lưu được tồn theo ngày. Vui lòng thử lại.';
     }
 }
 
@@ -44,7 +44,7 @@ try {
     $dailyRows = warehouse_get_daily_stock_rows($conn, $selectedDate);
 } catch (Throwable $e) {
     error_log('daily_stock query error: ' . $e->getMessage());
-    $errorMsg = '❌ Không tải được dữ liệu tồn kho theo ngày.';
+    $errorMsg = 'Không tải được dữ liệu tồn kho theo ngày.';
 }
 
 $closedItemsCount = 0;
@@ -78,21 +78,17 @@ foreach ($dailyRows as $dr) {
   <div class="dash-header">
     <div>
       <span class="eyebrow">DAILY STOCK TRACKING & SHIFT CLOSING</span>
-      <h1>📅 Tồn Kho Theo Ngày &amp; Chốt Hàng Cuối Ca</h1>
+      <h1 class="wh-title-with-icon"><?= warehouse_svg('calendar', 24) ?><span>Tồn Kho Theo Ngày &amp; Chốt Hàng Cuối Ca</span></h1>
       <p>Ghi nhận lượng hàng tồn lại mỗi ngày để đối chiếu trực tiếp với lượng sản phẩm bán ra bên KDS.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(dirname(warehouse_base_url()) . '/index.php?page=admin&mode=reconcile&date=' . urlencode($selectedDate)) ?>" class="btn btn-primary">📊 Đối chiếu Thực xuất KDS</a>
-      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">← Tồn kho hiện tại</a>
+      <a href="<?= e(dirname(warehouse_base_url()) . '/index.php?page=admin&mode=reconcile&date=' . urlencode($selectedDate)) ?>" class="btn btn-primary"><?= warehouse_svg('bar-chart', 16) ?><span>Đối chiếu Thực xuất KDS</span></a>
+      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline"><?= warehouse_svg('arrow-left', 16) ?><span>Tồn kho hiện tại</span></a>
     </div>
   </div>
 
-  <?php if ($successMsg !== ''): ?>
-    <div class="flash-alert flash-success"><?= e($successMsg) ?></div>
-  <?php endif; ?>
-  <?php if ($errorMsg !== ''): ?>
-    <div class="flash-alert flash-error"><?= e($errorMsg) ?></div>
-  <?php endif; ?>
+  <?= warehouse_flash_alert('success', $successMsg) ?>
+  <?= warehouse_flash_alert('error', $errorMsg) ?>
 
   <div class="revenue-stats-grid">
     <div class="revenue-stat-card">
@@ -137,7 +133,7 @@ foreach ($dailyRows as $dr) {
   <div class="panel">
     <div class="panel-title" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
       <div>
-        <h2>📋 Bảng kê tồn kho &amp; chốt hàng ngày <?= e(date('d/m/Y', strtotime($selectedDate))) ?></h2>
+        <h2 class="wh-title-with-icon"><?= warehouse_svg('clipboard', 18) ?><span>Bảng kê tồn kho &amp; chốt hàng ngày <?= e(date('d/m/Y', strtotime($selectedDate))) ?></span></h2>
         <p class="muted">Ghi nhận số hàng tồn lại cuối ngày để đối chiếu trực tiếp với lượng món bán ra bên KDS.</p>
       </div>
       <form method="GET" action="" style="display:flex;align-items:center;gap:8px;">
@@ -179,8 +175,8 @@ foreach ($dailyRows as $dr) {
                   <td>
                     <strong><?= e($r['name']) ?></strong>
                     <?php if ($r['is_closed']): ?>
-                      <div style="font-size:11px;color:#15803d;font-weight:600;">
-                        ✓ Đã chốt tồn · Tiêu hao: <?= (int) $r['consumed_qty'] ?>
+                      <div class="wh-closed-tag">
+                        <?= warehouse_svg('check', 13) ?><span>Đã chốt tồn · Tiêu hao: <?= (int) $r['consumed_qty'] ?></span>
                       </div>
                     <?php endif; ?>
                   </td>
@@ -231,7 +227,7 @@ foreach ($dailyRows as $dr) {
               <span style="font-size:12.5px;color:#64748b;">Chốt bổ sung cho ngày cũ chỉ lưu lịch sử đối chiếu, không ghi đè tồn hiện tại hôm nay.</span>
             <?php endif; ?>
 
-            <button type="submit" class="btn btn-primary">💾 Lưu &amp; Chốt tồn cuối ngày</button>
+            <button type="submit" class="btn btn-primary"><?= warehouse_svg('save', 16) ?><span>Lưu &amp; Chốt tồn cuối ngày</span></button>
           </div>
         <?php endif; ?>
       </form>

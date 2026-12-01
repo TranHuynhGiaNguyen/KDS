@@ -4,6 +4,7 @@ require_role(WAREHOUSE_ALLOWED_ROLES);
 require_once __DIR__ . '/../config.php';
 
 $message = '';
+$messageType = 'warning';
 $selected_product = null;
 $importDate = date('Y-m-d');
 
@@ -34,9 +35,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $validDate = ($dtValid && $dtValid->format('Y-m-d') === $importDateInput);
 
     if (!$postProductId || $postProductId <= 0 || !$quantity || $quantity <= 0 || !$validDate) {
-        $message = '⚠️ Vui lòng chọn sản phẩm, ngày nhập hợp lệ và số lượng (> 0)!';
+        $messageType = 'warning';
+        $message = 'Vui lòng chọn sản phẩm, ngày nhập hợp lệ và số lượng (> 0)!';
     } elseif (mb_strlen($reason) > 255) {
-        $message = '⚠️ Ghi chú vượt quá 255 ký tự!';
+        $messageType = 'warning';
+        $message = 'Ghi chú vượt quá 255 ký tự!';
     } else {
         $conn->begin_transaction();
         try {
@@ -48,7 +51,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if (!$exists) {
                 $conn->rollback();
-                $message = '❌ Sản phẩm không tồn tại!';
+                $messageType = 'error';
+                $message = 'Sản phẩm không tồn tại!';
             } else {
                 $updStmt = $conn->prepare('UPDATE products SET quantity = quantity + ? WHERE id = ?');
                 $updStmt->bind_param('ii', $quantity, $postProductId);
@@ -70,13 +74,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 );
 
                 $conn->commit();
-                set_flash('inventory_success', '✅ Đã nhập kho ' . (int) $quantity . ' sản phẩm ngày ' . date('d/m/Y', strtotime($importDateInput)) . '!');
+                set_flash('inventory_success', 'Đã nhập kho ' . (int) $quantity . ' sản phẩm ngày ' . date('d/m/Y', strtotime($importDateInput)) . '!');
                 redirect_to('inventory/inventory.php');
             }
         } catch (Throwable $e) {
             $conn->rollback();
             error_log('stock_in error: ' . $e->getMessage());
-            $message = '❌ Lỗi khi nhập kho. Vui lòng thử lại.';
+            $messageType = 'error';
+            $message = 'Lỗi khi nhập kho. Vui lòng thử lại.';
         }
     }
     $importDate = $validDate ? $importDateInput : date('Y-m-d');
@@ -102,23 +107,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="dash-header">
     <div>
       <span class="eyebrow">SMARTDINE STOCK INBOUND</span>
-      <h1>📥 Tạo Phiếu Nhập kho</h1>
+      <h1 class="wh-title-with-icon"><?= warehouse_svg('download', 24) ?><span>Tạo Phiếu Nhập kho</span></h1>
       <p>Cộng thêm số lượng hàng hóa nhập vào kho theo ngày thực nhập.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">← Quay lại tồn kho</a>
+      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline"><?= warehouse_svg('arrow-left', 16) ?><span>Quay lại tồn kho</span></a>
     </div>
   </div>
 
-  <?php if ($message !== ''): ?>
-    <div class="flash-alert <?= strpos($message, '❌') !== false ? 'flash-error' : 'flash-warning' ?>">
-      <?= e($message) ?>
-    </div>
-  <?php endif; ?>
+  <?= warehouse_flash_alert($messageType, $message) ?>
 
   <div class="panel">
     <div class="panel-title">
-      <h2>📝 Thông tin phiếu nhập</h2>
+      <h2 class="wh-title-with-icon"><?= warehouse_svg('file-text', 18) ?><span>Thông tin phiếu nhập</span></h2>
     </div>
 
     <form method="POST" action="" class="form">
@@ -162,7 +163,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
 
       <div style="display:flex;gap:10px;margin-top:6px;">
-        <button type="submit" class="btn btn-success">✅ Xác nhận nhập kho</button>
+        <button type="submit" class="btn btn-success"><?= warehouse_svg('check-circle', 16) ?><span>Xác nhận nhập kho</span></button>
         <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">Hủy</a>
       </div>
     </form>

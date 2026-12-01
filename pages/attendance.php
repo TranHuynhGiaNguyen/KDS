@@ -39,6 +39,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 <section class="attendance-page"
     id="attendance-page"
     data-api="api/attendance.php"
+    data-role="<?= htmlspecialchars(currentRole(), ENT_QUOTES, 'UTF-8') ?>"
     data-csrf="<?= htmlspecialchars(
                     $_SESSION['csrf_token'] ?? '',
                     ENT_QUOTES,
@@ -48,7 +49,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
     <header class="attendance-heading">
         <div>
             <h1>Chấm công</h1>
-            <p>Quản lý thời gian làm việc cá nhân</p>
+            <p>Bấm vào nút chấm công và quét mã QR trên điện thoại (tự làm mới mỗi 30 giây)</p>
         </div>
 
         <div id="attendance-date"></div>
@@ -66,7 +67,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
                         'UTF-8'
                     ) ?></h3>
 
-                <p>Mã NV: <?= htmlspecialchars($attendanceIdentity['employee_code'] ?? '—', ENT_QUOTES, 'UTF-8') ?> · Chấm công cá nhân</p>
+                <p>Mã NV: <?= htmlspecialchars($attendanceIdentity['employee_code'] ?? '—', ENT_QUOTES, 'UTF-8') ?> · Chấm công QR cá nhân</p>
             </div>
         </div>
 
@@ -89,7 +90,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 
         </div>
 
-        <div class="attendance-actions">
+        <div class="attendance-actions" id="attendance-action-buttons">
 
             <button type="button"
                 id="attendance-check-in"
@@ -107,13 +108,65 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 
         </div>
 
+        <div id="attendance-qr-stage" class="attendance-qr-stage" hidden>
+            <div class="attendance-qr-stage-head">
+                <div class="attendance-qr-title">
+                    <svg class="att-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="3" width="7" height="7"></rect>
+                        <rect x="3" y="14" width="7" height="7"></rect>
+                        <path d="M14 14h3v3h-3z"></path>
+                        <path d="M17 17h4v4h-4z"></path>
+                        <path d="M14 20h3"></path>
+                    </svg>
+                    <div>
+                        <strong id="attendance-qr-stage-title">Quét mã QR bằng điện thoại để vào ca</strong>
+                        <small>Mở camera điện thoại quét mã bên dưới, mã tự động làm mới sau mỗi 30 giây</small>
+                    </div>
+                </div>
+                <button type="button" id="attendance-qr-cancel" class="attendance-refresh">Đóng mã QR</button>
+            </div>
+
+            <div class="attendance-qr-stage-body">
+                <div class="attendance-qr-code-panel">
+                    <div id="attendance-qr-svg" class="attendance-qr-svg" aria-label="Mã QR chấm công"></div>
+                    <div class="attendance-qr-progress" aria-hidden="true">
+                        <div id="attendance-qr-progress-fill" class="attendance-qr-progress-fill"></div>
+                    </div>
+                    <small id="attendance-qr-countdown">Tự làm mới sau 30s</small>
+                </div>
+
+                <div class="attendance-pin-fallback">
+                    <div class="attendance-pin-card">
+                        <span>Trường hợp không thể quét mã QR, sử dụng mã 6 chữ số:</span>
+                        <strong id="attendance-pin-display" class="attendance-pin-display">------</strong>
+                        <small>Nhập 6 chữ số hiển thị phía trên vào ô bên dưới để xác nhận</small>
+                    </div>
+
+                    <form id="attendance-pin-form" class="attendance-pin-form" autocomplete="off">
+                        <input type="text"
+                            id="attendance-pin-input"
+                            inputmode="numeric"
+                            pattern="\d{6}"
+                            maxlength="6"
+                            autocomplete="one-time-code"
+                            placeholder="Nhập mã 6 chữ số...">
+                        <button type="submit"
+                            id="attendance-pin-submit"
+                            class="attendance-btn attendance-pin-btn">
+                            Xác nhận 6 số
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
         <div id="attendance-message"
             role="status"
             aria-live="polite"></div>
 
         <p class="attendance-note">
-            Thời gian chấm công được ghi nhận
-            theo giờ máy chủ.
+            Thời gian chấm công được ghi nhận theo giờ máy chủ. Bắt buộc xác nhận bằng quét mã QR hoặc mã 6 chữ số.
         </p>
 
     </div>
@@ -138,13 +191,14 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
                         <th>Vào ca</th>
                         <th>Ra ca</th>
                         <th>Giờ công</th>
+                        <th>Phương thức</th>
                         <th>Trạng thái</th>
                     </tr>
                 </thead>
 
                 <tbody id="attendance-history">
                     <tr>
-                        <td colspan="5">
+                        <td colspan="6">
                             Đang tải dữ liệu...
                         </td>
                     </tr>

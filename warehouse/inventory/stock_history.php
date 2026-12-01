@@ -161,17 +161,15 @@ $baseQuery = array_filter($baseQuery, static fn($v) => $v !== null);
   <div class="dash-header">
     <div>
       <span class="eyebrow">SMARTDINE STOCK LEDGER</span>
-      <h1>📊 Lịch sử Xuất Nhập Kho</h1>
+      <h1 class="wh-title-with-icon"><?= warehouse_svg('bar-chart', 24) ?><span>Lịch sử Xuất Nhập Kho</span></h1>
       <p>Tra cứu chi tiết toàn bộ giao dịch nhập xuất kho theo sản phẩm và thời gian.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">← Quay lại tồn kho</a>
+      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline"><?= warehouse_svg('arrow-left', 16) ?><span>Quay lại tồn kho</span></a>
     </div>
   </div>
 
-  <?php if ($queryError !== ''): ?>
-    <div class="flash-alert flash-error"><?= e($queryError) ?></div>
-  <?php endif; ?>
+  <?= warehouse_flash_alert('error', $queryError) ?>
 
   <div class="revenue-stats-grid">
     <div class="revenue-stat-card">
@@ -213,7 +211,7 @@ $baseQuery = array_filter($baseQuery, static fn($v) => $v !== null);
 
   <div class="panel">
     <div class="panel-title">
-      <h2>📜 Sổ chi tiết giao dịch</h2>
+      <h2 class="wh-title-with-icon"><?= warehouse_svg('history', 18) ?><span>Sổ chi tiết giao dịch</span></h2>
     </div>
 
     <form method="GET" class="filters">
@@ -249,7 +247,7 @@ $baseQuery = array_filter($baseQuery, static fn($v) => $v !== null);
       </div>
 
       <div class="filter-group" style="flex-direction:row;gap:8px;align-items:center;">
-        <button type="submit" class="btn btn-primary" style="flex:1;">🔍 Lọc</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;"><?= warehouse_svg('search', 16) ?><span>Lọc</span></button>
         <a href="<?= e(warehouse_url('inventory/stock_history.php')) ?>" class="btn btn-outline">Reset</a>
       </div>
     </form>
@@ -278,9 +276,9 @@ $baseQuery = array_filter($baseQuery, static fn($v) => $v !== null);
               </td>
               <td>
                 <?php if ($row['transaction_type'] === 'in'): ?>
-                  <span class="status status-ok">📥 Nhập kho</span>
+                  <span class="status status-ok"><?= warehouse_svg('download', 13) ?><span>Nhập kho</span></span>
                 <?php else: ?>
-                  <span class="status status-danger">📤 Xuất kho</span>
+                  <span class="status status-danger"><?= warehouse_svg('upload', 13) ?><span>Xuất kho</span></span>
                 <?php endif; ?>
               </td>
               <td class="<?= $row['transaction_type'] === 'in' ? 'transaction-in' : 'transaction-out' ?>">
@@ -307,8 +305,8 @@ $baseQuery = array_filter($baseQuery, static fn($v) => $v !== null);
     <?php if ($total_records > 0 && $total_pages > 1): ?>
       <div class="pagination">
         <?php if ($page > 1): ?>
-          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => 1]))) ?>">« Đầu</a>
-          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => $page - 1]))) ?>">‹ Trước</a>
+          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => 1]))) ?>"><?= warehouse_svg('chevrons-left', 14) ?><span>Đầu</span></a>
+          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => $page - 1]))) ?>"><?= warehouse_svg('chevron-left', 14) ?><span>Trước</span></a>
         <?php endif; ?>
 
         <?php for ($i = max(1, $page - 2); $i <= min($total_pages, $page + 2); $i++): ?>
@@ -320,8 +318,8 @@ $baseQuery = array_filter($baseQuery, static fn($v) => $v !== null);
         <?php endfor; ?>
 
         <?php if ($page < $total_pages): ?>
-          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => $page + 1]))) ?>">Sau ›</a>
-          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => $total_pages]))) ?>">Cuối »</a>
+          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => $page + 1]))) ?>"><span>Sau</span><?= warehouse_svg('chevron-right', 14) ?></a>
+          <a href="?<?= e(http_build_query(array_merge($baseQuery, ['page' => $total_pages]))) ?>"><span>Cuối</span><?= warehouse_svg('chevrons-right', 14) ?></a>
         <?php endif; ?>
       </div>
 

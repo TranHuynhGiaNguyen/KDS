@@ -25,16 +25,16 @@ try {
     $stmt->close();
 
     if ($deleted === 1) {
-        set_flash('inventory_success', '✅ Đã xóa sản phẩm thành công.');
+        set_flash('inventory_success', 'Đã xóa sản phẩm thành công.');
     } else {
-        set_flash('inventory_error', '⚠️ Không tìm thấy sản phẩm để xóa.');
+        set_flash('inventory_error', 'Không tìm thấy sản phẩm để xóa.');
     }
 } catch (mysqli_sql_exception $e) {
     error_log('product_delete error: ' . $e->getMessage());
     if ((int) $e->getCode() === 1451) {
-        set_flash('inventory_error', '❌ Không thể xóa sản phẩm vì vẫn còn dữ liệu tham chiếu.');
+        set_flash('inventory_error', 'Không thể xóa sản phẩm vì vẫn còn dữ liệu tham chiếu.');
     } else {
-        set_flash('inventory_error', '❌ Lỗi khi xóa sản phẩm.');
+        set_flash('inventory_error', 'Lỗi khi xóa sản phẩm.');
     }
 }
 

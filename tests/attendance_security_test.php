@@ -254,19 +254,62 @@ try {
         'Invalid management CSRF rejected'
     );
 
-    // 05. Duplicate check-in.
-    $result = securityPost(
+    // 05. Reject removed manual check-in & verify QR/PIN duplicate checks.
+    securityExpect(
+        securityPost(
+            $personal,
+            $staff,
+            ['action' => 'check_in']
+        ),
+        403,
+        false,
+        'Manual check-in endpoint disabled (403)'
+    );
+
+    securityExpect(
+        securityPost(
+            $personal,
+            $staff,
+            ['action' => 'check_out']
+        ),
+        403,
+        false,
+        'Manual check-out endpoint disabled (403)'
+    );
+
+    $qrChallenge = securityPost(
         $personal,
         $staff,
-        ['action' => 'check_in']
+        ['action' => 'create_qr_challenge', 'intent' => 'check_in']
     );
 
     if (
-        $result['status'] !== 200 ||
-        ($result['json']['success'] ?? false) !== true
+        $qrChallenge['status'] !== 200 ||
+        ($qrChallenge['json']['success'] ?? false) !== true ||
+        empty($qrChallenge['json']['data']['challenge_id']) ||
+        empty($qrChallenge['json']['data']['pin_code'])
     ) {
         throw new RuntimeException(
-            'Cannot prepare staff attendance.'
+            'Cannot create QR attendance challenge.'
+        );
+    }
+
+    $pinRes = securityPost(
+        $personal,
+        $staff,
+        [
+            'action' => 'verify_pin_challenge',
+            'challenge_id' => (string) $qrChallenge['json']['data']['challenge_id'],
+            'pin_code' => (string) $qrChallenge['json']['data']['pin_code']
+        ]
+    );
+
+    if (
+        $pinRes['status'] !== 200 ||
+        ($pinRes['json']['success'] ?? false) !== true
+    ) {
+        throw new RuntimeException(
+            'Cannot verify staff PIN challenge.'
         );
     }
 
@@ -274,19 +317,19 @@ try {
         securityPost(
             $personal,
             $staff,
-            ['action' => 'check_in']
+            ['action' => 'create_qr_challenge', 'intent' => 'check_in']
         ),
         409,
         false,
-        'Duplicate check-in rejected'
+        'Duplicate check-in QR challenge rejected'
     );
 
-    // 06. Checkout without check-in.
+    // 06. Checkout QR challenge without check-in rejected.
     securityExpect(
         securityPost(
             $personal,
             $kitchen,
-            ['action' => 'check_out']
+            ['action' => 'create_qr_challenge', 'intent' => 'check_out']
         ),
         409,
         false,
@@ -450,21 +493,40 @@ try {
         'Adjustment history remains intact'
     );
 
-    // 13. Attempt to check in for another employee.
-    $result = securityPost(
+    // 13. Attempt to check in for another employee via forged user_id.
+    $forgedRes = securityPost(
         $personal,
         $staff,
         [
-            'action' => 'check_in',
+            'action' => 'create_qr_challenge',
+            'intent' => 'check_in',
             'user_id' => $kitchen['id']
         ]
     );
 
     securityExpect(
-        $result,
+        $forgedRes,
         200,
         true,
-        'Check-in request uses authenticated account'
+        'QR challenge uses authenticated account'
+    );
+
+    $forgedPinRes = securityPost(
+        $personal,
+        $staff,
+        [
+            'action' => 'verify_pin_challenge',
+            'challenge_id' => (string) ($forgedRes['json']['data']['challenge_id'] ?? ''),
+            'pin_code' => (string) ($forgedRes['json']['data']['pin_code'] ?? ''),
+            'user_id' => $kitchen['id']
+        ]
+    );
+
+    securityExpect(
+        $forgedPinRes,
+        200,
+        true,
+        'PIN verification uses authenticated account'
     );
 
     $stmt = $pdo->prepare(
@@ -530,9 +592,9 @@ try {
     echo "[INFO] Temporary attendance records and users removed.\n";
 }
 
-echo "\nTotal passed: $passed/19\n";
+echo "\nTotal passed: $passed/22\n";
 
-if ($passed !== 19) {
+if ($passed !== 22) {
     throw new RuntimeException(
         'Unexpected number of security checks.'
     );

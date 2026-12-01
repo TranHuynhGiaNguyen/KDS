@@ -23,6 +23,13 @@ document.addEventListener('DOMContentLoaded', () => {
         not_started: 'Chưa vào ca'
     };
 
+    const methodLabels = {
+        qr_dynamic: 'Quét QR',
+        qr_pin: 'Mã 6 số',
+        manual: 'Thủ công',
+        manager_adjust: 'Quản lý sửa'
+    };
+
     let employees = [];
     let busy = false;
 
@@ -184,6 +191,15 @@ document.addEventListener('DOMContentLoaded', () => {
             ['staff', 'kitchen'].includes(row.role);
     }
 
+    function appendMethodTag(td, method) {
+        const key = method || 'qr_dynamic';
+        const tag = document.createElement('small');
+        tag.className = 'am-method-tag' + ((key === 'qr_dynamic' || key === 'qr_pin') ? ' is-qr' : '');
+        tag.textContent = methodLabels[key] || 'Quét QR';
+        td.appendChild(document.createElement('br'));
+        td.appendChild(tag);
+    }
+
     function actionButton(label, handler) {
         const button = document.createElement('button');
 
@@ -214,8 +230,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             cell(row, `${item.employee_code} - ${item.fullname}`);
             cell(row, roles[item.role] || item.role);
-            cell(row, formatDateTime(item.check_in_at));
-            cell(row, formatDateTime(item.check_out_at));
+            const inCell = cell(row, formatDateTime(item.check_in_at));
+            appendMethodTag(inCell, item.check_in_method);
+
+            const outCell = cell(row, formatDateTime(item.check_out_at));
+            if (item.check_out_at) {
+                appendMethodTag(outCell, item.check_out_method);
+            }
             cell(row, duration(item.worked_seconds));
 
             const actions = cell(row, '');

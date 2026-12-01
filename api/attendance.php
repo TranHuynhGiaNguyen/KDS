@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/auth.php';
-require_once __DIR__ . '/../includes/attendance.php';
+require_once __DIR__ . '/../includes/attendance-qr.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -91,8 +91,27 @@ try {
         );
     }
 
-    // GET: chỉ đọc dữ liệu cá nhân.
+    // GET: đọc dữ liệu cá nhân hoặc trạng thái phiên QR.
     if ($method === 'GET') {
+        $action = is_string($_GET['action'] ?? null) ? $_GET['action'] : '';
+
+        if ($action === 'challenge_status') {
+            $challengeId = filter_var(
+                $_GET['challenge_id'] ?? 0,
+                FILTER_VALIDATE_INT,
+                ['options' => ['min_range' => 1]]
+            );
+            if ($challengeId === false) {
+                attendanceResponse(false, 'Mã phiên QR không hợp lệ.', [], 400);
+            }
+
+            attendanceResponse(
+                true,
+                'Lấy trạng thái phiên QR thành công.',
+                attendanceGetUserChallengeStatus($pdo, $userId, (int) $challengeId)
+            );
+        }
+
         attendanceResponse(
             true,
             'Lấy dữ liệu thành công.',
@@ -130,23 +149,46 @@ try {
 
     $action = $_POST['action'] ?? '';
 
-    if ($action === 'check_in') {
-        $shift = attendanceCheckIn($pdo, $userId);
+    if ($action === 'create_qr_challenge') {
+        $intent = is_string($_POST['intent'] ?? null) ? trim($_POST['intent']) : '';
+        $challenge = attendanceCreateQrChallenge($pdo, $userId, $intent);
 
         attendanceResponse(
             true,
-            'Chấm công vào ca thành công!',
-            ['shift' => $shift]
+            'Đã tạo mã QR chấm công (hiệu lực 30 giây).',
+            $challenge
         );
     }
 
-    if ($action === 'check_out') {
-        $shift = attendanceCheckOut($pdo, $userId);
+    if ($action === 'verify_pin_challenge') {
+        $challengeId = filter_var(
+            $_POST['challenge_id'] ?? 0,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0]]
+        );
+        $pinCode = is_string($_POST['pin_code'] ?? null) ? $_POST['pin_code'] : '';
+
+        if ($challengeId === false) {
+            attendanceResponse(false, 'Phiên chấm công không hợp lệ.', [], 400);
+        }
+
+        $res = attendanceVerifyPinChallenge($pdo, $userId, (int) $challengeId, $pinCode);
 
         attendanceResponse(
             true,
-            'Chấm công ra ca thành công!',
-            ['shift' => $shift]
+            $res['action_taken'] === 'check_in'
+                ? 'Xác nhận vào ca bằng mã 6 số thành công!'
+                : 'Xác nhận ra ca bằng mã 6 số thành công!',
+            $res
+        );
+    }
+
+    if (in_array($action, ['check_in', 'check_out'], true)) {
+        attendanceResponse(
+            false,
+            'Chấm công thủ công đã được loại bỏ. Vui lòng quét mã QR bằng điện thoại hoặc dùng mã 6 chữ số.',
+            [],
+            403
         );
     }
 

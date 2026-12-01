@@ -823,6 +823,9 @@ h3 {
 
 .pagination a,
 .pagination span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   padding: 7px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -830,6 +833,43 @@ h3 {
   font-size: 13px;
   font-weight: 600;
   background: #fff;
+}
+
+.wh-icon {
+  display: inline-block;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.wh-title-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wh-closed-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: #15803d;
+  font-weight: 600;
+  margin-top: 2px;
+}
+
+.wh-empty-inline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+@keyframes wh-spin {
+  to { transform: rotate(360deg); }
+}
+
+.wh-spin {
+  animation: wh-spin 0.9s linear infinite;
 }
 
 .pagination a:hover {

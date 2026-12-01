@@ -226,32 +226,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <div class="dash-header">
     <div>
       <span class="eyebrow">SMARTDINE EXCEL IMPORT</span>
-      <h1>📥 Import Nhập kho từ Excel</h1>
+      <h1 class="wh-title-with-icon"><?= warehouse_svg('download', 24) ?><span>Import Nhập kho từ Excel</span></h1>
       <p>Nhập kho nhanh từ bảng tính Excel gồm đúng 4 cột: Mã, Tên SP, Ngày tháng năm nhập và Số lượng.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(warehouse_url('inventory/download_template.php')) ?>" class="btn btn-outline">📄 Tải file mẫu (4 cột)</a>
-      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline">← Quay lại tồn kho</a>
+      <a href="<?= e(warehouse_url('inventory/download_template.php')) ?>" class="btn btn-outline"><?= warehouse_svg('file-text', 16) ?><span>Tải file mẫu (4 cột)</span></a>
+      <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline"><?= warehouse_svg('arrow-left', 16) ?><span>Quay lại tồn kho</span></a>
     </div>
   </div>
 
-  <?php if ($message !== ''): ?>
-    <div class="flash-alert flash-success">✅ <?= e($message) ?></div>
-  <?php endif; ?>
-
-  <?php if ($error !== ''): ?>
-    <div class="flash-alert flash-error">❌ <?= e($error) ?></div>
-  <?php endif; ?>
+  <?= warehouse_flash_alert('success', $message) ?>
+  <?= warehouse_flash_alert('error', $error) ?>
 
   <div class="panel">
     <div class="panel-title">
-      <h2>📤 Tải lên tệp Excel</h2>
+      <h2 class="wh-title-with-icon"><?= warehouse_svg('upload', 18) ?><span>Tải lên tệp Excel</span></h2>
     </div>
 
     <form method="post" enctype="multipart/form-data" id="importForm">
       <?= csrf_field() ?>
       <div class="upload-area" id="uploadArea">
-        <div class="upload-icon">📁</div>
+        <div class="upload-icon"><?= warehouse_svg('folder-up', 28) ?></div>
         <div class="upload-text">Kéo thả file Excel vào đây hoặc bấm để chọn</div>
         <div class="upload-hint">Hỗ trợ: .xlsx, .xls (Tối đa 10MB)</div>
         <input type="file" name="excel_file" accept=".xlsx,.xls" class="file-input" id="fileInput" required>
@@ -277,8 +272,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary" style="width: 100%; padding: 13px; font-size: 14px;">
-        🚀 Bắt đầu Import dữ liệu
+      <button type="submit" class="btn btn-primary" id="importSubmitBtn" style="width: 100%; padding: 13px; font-size: 14px;">
+        <?= warehouse_svg('upload', 16) ?><span>Bắt đầu Import dữ liệu</span>
       </button>
     </form>
   </div>
@@ -286,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <?php if (!empty($import_results)): ?>
     <div class="panel results-container">
       <div class="panel-title">
-        <h2>📊 Kết quả Import</h2>
+        <h2 class="wh-title-with-icon"><?= warehouse_svg('bar-chart', 18) ?><span>Kết quả Import</span></h2>
       </div>
 
       <?php
@@ -324,7 +319,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
   <div class="panel" id="sample">
     <div class="panel-title">
-      <h2>📋 Cấu trúc file Excel mẫu (4 cột)</h2>
+      <h2 class="wh-title-with-icon"><?= warehouse_svg('clipboard', 18) ?><span>Cấu trúc file Excel mẫu (4 cột)</span></h2>
     </div>
     <p style="color: var(--text-secondary); font-size: 13.5px; margin-bottom: 14px;">
       Dòng đầu tiên là tiêu đề. Toàn bộ 4 cột đều bắt buộc; cột ngày dùng định dạng <code>dd/mm/yyyy</code> (hoặc ô ngày chuẩn Excel).
@@ -388,9 +383,10 @@ function updateFileName(fileName) {
     uploadArea.style.background = '#fff3e6';
 }
 
+const loadingIconHtml = <?= json_encode(warehouse_svg('loader', 16, 'wh-spin')) ?>;
 document.getElementById('importForm').addEventListener('submit', function() {
     const button = this.querySelector('button[type="submit"]');
-    button.textContent = '⏳ Đang xử lý...';
+    button.innerHTML = loadingIconHtml + '<span>Đang xử lý...</span>';
     button.disabled = true;
 });
 </script>
