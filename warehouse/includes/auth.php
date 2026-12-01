@@ -7,10 +7,18 @@ ini_set('display_errors', '0');
 
 warehouse_session_start();
 
-if (empty($_SESSION['user_id']) || empty($_SESSION['loggedin'])) {
-    if (!warehouse_try_kds_sso($authConn)) {
-        redirect_to('login.php');
+if (!warehouse_try_kds_sso($authConn)) {
+    $userId = (int) ($_SESSION['user_id'] ?? 0);
+
+    if ($userId > 0) {
+        http_response_code(403);
+        exit('Bạn không có quyền truy cập Quản lý kho.');
     }
+
+    $kdsBase = rtrim(dirname(warehouse_base_url()), '/');
+
+    header('Location: ' . $kdsBase . '/index.php?page=login');
+    exit;
 }
 
 if (!defined('WAREHOUSE_ALLOWED_ROLES')) {

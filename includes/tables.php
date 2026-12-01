@@ -1,4 +1,5 @@
 <?php
+
 /**
  * SmartDine - Quản lý Bàn ăn, Khu vực & Trạng thái bàn
  */
@@ -10,7 +11,8 @@ require_once __DIR__ . '/qr-tables.php';
 /**
  * Lấy trạng thái bàn có khách từ các đơn hàng đang mở trong MySQL
  */
-function fetchOccupiedTables(PDO $pdo): array {
+function fetchOccupiedTables(PDO $pdo): array
+{
     $stmt = $pdo->query("
         SELECT o.`table_code`, i.`item_name` AS `name`, i.`unit_price` AS `price`, i.`qty`, i.`status`
         FROM `order_items` i
@@ -51,7 +53,8 @@ function fetchOccupiedTables(PDO $pdo): array {
 /**
  * Lấy danh sách tất cả khu vực kèm số lượng bàn trực thuộc
  */
-function getAllAreas(?string $status = null): array {
+function getAllAreas(?string $status = null): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return [];
 
@@ -80,7 +83,8 @@ function getAllAreas(?string $status = null): array {
 /**
  * Lấy thông tin 1 khu vực theo ID
  */
-function getAreaById(int $id): ?array {
+function getAreaById(int $id): ?array
+{
     $pdo = getDbConnection();
     if (!$pdo) return null;
 
@@ -93,7 +97,8 @@ function getAreaById(int $id): ?array {
 /**
  * Lấy thông tin 1 khu vực theo mã code
  */
-function getAreaByCode(string $code): ?array {
+function getAreaByCode(string $code): ?array
+{
     $pdo = getDbConnection();
     if (!$pdo) return null;
 
@@ -106,7 +111,8 @@ function getAreaByCode(string $code): ?array {
 /**
  * Thêm khu vực mới
  */
-function createArea(array $data): array {
+function createArea(array $data): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -155,7 +161,8 @@ function createArea(array $data): array {
 /**
  * Cập nhật thông tin khu vực
  */
-function updateArea(int $id, array $data): array {
+function updateArea(int $id, array $data): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -210,7 +217,8 @@ function updateArea(int $id, array $data): array {
 /**
  * Xóa khu vực (Kiểm tra an toàn: không cho xóa nếu đang có bàn thuộc khu vực này)
  */
-function deleteArea(int $id): array {
+function deleteArea(int $id): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -248,7 +256,8 @@ function deleteArea(int $id): array {
 /**
  * Lấy danh sách bàn ăn (kèm thông tin khu vực và trạng thái có khách)
  */
-function getAllDiningTables(string $filterArea = '', string $filterStatus = '', string $keyword = ''): array {
+function getAllDiningTables(string $filterArea = '', string $filterStatus = '', string $keyword = ''): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return [];
 
@@ -329,7 +338,8 @@ function getAllDiningTables(string $filterArea = '', string $filterStatus = '', 
 /**
  * Lấy chi tiết 1 bàn ăn theo ID
  */
-function getDiningTableById(int $id): ?array {
+function getDiningTableById(int $id): ?array
+{
     $pdo = getDbConnection();
     if (!$pdo) return null;
 
@@ -348,7 +358,8 @@ function getDiningTableById(int $id): ?array {
 /**
  * Lấy chi tiết 1 bàn ăn theo mã bàn
  */
-function getDiningTableByCode(string $code): ?array {
+function getDiningTableByCode(string $code): ?array
+{
     $pdo = getDbConnection();
     if (!$pdo) return null;
 
@@ -367,7 +378,8 @@ function getDiningTableByCode(string $code): ?array {
 /**
  * Thêm bàn ăn mới
  */
-function createDiningTable(array $data): array {
+function createDiningTable(array $data): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -439,7 +451,8 @@ function createDiningTable(array $data): array {
 /**
  * Cập nhật thông tin bàn ăn
  */
-function updateDiningTable(int $id, array $data): array {
+function updateDiningTable(int $id, array $data): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -516,7 +529,8 @@ function updateDiningTable(int $id, array $data): array {
 /**
  * Lưu vị trí tọa độ, kích thước và hình dạng bàn ăn kéo thả (hỗ trợ lưu vị trí cửa ra vào khu vực)
  */
-function saveTableLayout(array $tablesLayout, array $areaLayout = []): array {
+function saveTableLayout(array $tablesLayout, array $areaLayout = []): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -587,7 +601,8 @@ function saveTableLayout(array $tablesLayout, array $areaLayout = []): array {
 /**
  * Xóa bàn ăn (Kiểm tra an toàn: nếu bàn đang có đơn hàng mở thì chặn)
  */
-function deleteDiningTable(int $id): array {
+function deleteDiningTable(int $id): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -631,7 +646,8 @@ function deleteDiningTable(int $id): array {
 /**
  * Chuyển nhanh trạng thái bàn ăn (active, maintenance, hidden)
  */
-function updateDiningTableStatus(int $id, string $status): array {
+function updateDiningTableStatus(int $id, string $status): array
+{
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Lỗi kết nối cơ sở dữ liệu!'];
 
@@ -668,7 +684,8 @@ function updateDiningTableStatus(int $id, string $status): array {
 /**
  * Thống kê tổng hợp số liệu bàn và khu vực cho Dashboard
  */
-function getTableStats(): array {
+function getTableStats(): array
+{
     $pdo = getDbConnection();
     if (!$pdo) {
         return [
@@ -733,7 +750,8 @@ function getTableStats(): array {
 /**
  * Đảm bảo bảng table_assignments tồn tại trong MySQL.
  */
-function ensureTableAssignmentsSchema(PDO $pdo): void {
+function ensureTableAssignmentsSchema(PDO $pdo): void
+{
     static $initialized = false;
     if ($initialized) {
         return;
@@ -771,14 +789,22 @@ function ensureTableAssignmentsSchema(PDO $pdo): void {
 /**
  * Lấy tất cả lượt gán bàn đang hoạt động, keyed theo table_code.
  */
-function fetchActiveTableAssignments(PDO $pdo): array {
+function fetchActiveTableAssignments(PDO $pdo): array
+{
     ensureTableAssignmentsSchema($pdo);
 
     $stmt = $pdo->query("
-        SELECT * FROM `table_assignments`
-        WHERE `status` = 'active'
-        ORDER BY `id` DESC
+        SELECT ta.*,
+               COALESCE(
+                   NULLIF(TRIM(u.fullname), ''),
+                   ta.staff_name
+               ) AS staff_name
+        FROM `table_assignments` ta
+        LEFT JOIN `users` u ON u.id = ta.staff_id
+        WHERE ta.status = 'active'
+        ORDER BY ta.id DESC
     ");
+
     $map = [];
     foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $code = strtoupper(trim((string) $row['table_code']));
@@ -786,35 +812,53 @@ function fetchActiveTableAssignments(PDO $pdo): array {
             $map[$code] = $row;
         }
     }
+
     return $map;
 }
 
 /**
  * Lấy thông tin gán bàn đang hoạt động của 1 bàn cụ thể.
  */
-function getActiveTableAssignment(string $tableCode, ?PDO $pdo = null): ?array {
+function getActiveTableAssignment(
+    string $tableCode,
+    ?PDO $pdo = null
+): ?array {
     $pdo = $pdo ?? getDbConnection();
+
     if (!$pdo) {
         return null;
     }
+
     ensureTableAssignmentsSchema($pdo);
 
     $code = strtoupper(trim($tableCode));
+
     $stmt = $pdo->prepare("
-        SELECT * FROM `table_assignments`
-        WHERE `table_code` = :code AND `status` = 'active'
-        ORDER BY `id` DESC
+        SELECT ta.*,
+               COALESCE(
+                   NULLIF(TRIM(u.fullname), ''),
+                   ta.staff_name
+               ) AS staff_name
+        FROM `table_assignments` ta
+        LEFT JOIN `users` u ON u.id = ta.staff_id
+        WHERE ta.table_code = :code
+          AND ta.status = 'active'
+        ORDER BY ta.id DESC
         LIMIT 1
     ");
+
     $stmt->execute([':code' => $code]);
+
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
     return $row ?: null;
 }
 
 /**
  * Danh sách nhân viên có thể phân công phụ trách bàn.
  */
-function getAssignableStaffList(): array {
+function getAssignableStaffList(): array
+{
     $pdo = getDbConnection();
     if (!$pdo) {
         return [];
@@ -832,7 +876,8 @@ function getAssignableStaffList(): array {
 /**
  * Đóng lượt gán bàn khi thanh toán xong (dùng bên trong transaction checkout).
  */
-function closeTableAssignmentInTx(PDO $pdo, string $tableCode): void {
+function closeTableAssignmentInTx(PDO $pdo, string $tableCode): void
+{
     if ($pdo->inTransaction()) {
         if ($pdo->query("SHOW TABLES LIKE 'table_assignments'")->fetchColumn() === false) {
             return;
@@ -852,7 +897,8 @@ function closeTableAssignmentInTx(PDO $pdo, string $tableCode): void {
 /**
  * Gán khách / nhân viên vào bàn hoặc cập nhật thông tin gán bàn đang phục vụ.
  */
-function assignTable(PDO $pdo, array $data): array {
+function assignTable(PDO $pdo, array $data): array
+{
     ensureTableAssignmentsSchema($pdo);
 
     $tableCode     = strtoupper(trim((string) ($data['table_code'] ?? '')));
@@ -968,7 +1014,8 @@ function assignTable(PDO $pdo, array $data): array {
 /**
  * Hủy gán bàn / trả bàn về trạng thái trống (chỉ khi bàn chưa có món gọi).
  */
-function releaseEmptyTableAssignment(PDO $pdo, string $tableCode): array {
+function releaseEmptyTableAssignment(PDO $pdo, string $tableCode): array
+{
     ensureTableAssignmentsSchema($pdo);
     $code = strtoupper(trim($tableCode));
     if ($code === '') {
@@ -993,7 +1040,8 @@ function releaseEmptyTableAssignment(PDO $pdo, string $tableCode): array {
 /**
  * Chuyển toàn bộ đơn mở (orders), món đã gọi và thông tin gán bàn từ bàn nguồn sang bàn trống đích.
  */
-function transferTable(PDO $pdo, string $fromCode, string $toCode, string $note = ''): array {
+function transferTable(PDO $pdo, string $fromCode, string $toCode, string $note = ''): array
+{
     ensureTableAssignmentsSchema($pdo);
     require_once __DIR__ . '/table-menu.php';
     ensureTableMenuLocksSchema($pdo);
@@ -1141,7 +1189,8 @@ function transferTable(PDO $pdo, string $fromCode, string $toCode, string $note 
  * Gộp bàn: chuyển toàn bộ món ăn (order_items), đơn mở và số khách từ bàn nguồn sang bàn đích đang phục vụ.
  * Bàn nguồn sau khi gộp sẽ trở về trạng thái trống.
  */
-function mergeTables(PDO $pdo, string $fromCode, string $toCode, string $note = ''): array {
+function mergeTables(PDO $pdo, string $fromCode, string $toCode, string $note = ''): array
+{
     ensureTableAssignmentsSchema($pdo);
     require_once __DIR__ . '/table-menu.php';
     ensureTableMenuLocksSchema($pdo);
@@ -1333,7 +1382,8 @@ function mergeTables(PDO $pdo, string $fromCode, string $toCode, string $note = 
  * - Chuyển trạng thái public_reservations sang 'seated' và lưu seated_at.
  * - Tự động gán bàn tương ứng trên Sơ đồ bàn (table_assignments) với tên, SĐT, số khách và mã đặt bàn.
  */
-function seatPublicReservation(PDO $pdo, int $reservationId, int $staffId = 0): array {
+function seatPublicReservation(PDO $pdo, int $reservationId, int $staffId = 0): array
+{
     if ($reservationId <= 0) {
         return ['success' => false, 'message' => 'Mã đặt bàn không hợp lệ!'];
     }

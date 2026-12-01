@@ -565,3 +565,96 @@
   }
 }
 
+/* ===== REVENUE RESPONSIVE IMPROVEMENT ===== */
+
+@media screen and (max-width: 900px) {
+  .revenue-filter-toolbar,
+  .revenue-chart-panel,
+  .revenue-stat-card,
+  .revenue-two-col > * {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .revenue-view-tabs {
+    display: flex;
+    flex: 0 1 100%;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .revenue-tab-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .revenue-tab-btn svg {
+    flex-shrink: 0;
+  }
+
+  .chart-svg-container,
+  .revenue-chart-panel .table-responsive {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .revenue-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 768px) {
+  .revenue-filter-toolbar {
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .revenue-tab-btn {
+    padding: 10px 12px;
+    font-size: 12px;
+  }
+
+  .revenue-filter-form,
+  .revenue-actions {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .revenue-filter-form input[type="date"],
+  .revenue-filter-form input[type="month"] {
+    min-width: 0;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
+  .revenue-stats-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .revenue-stat-card {
+    padding: 16px;
+  }
+
+  .revenue-stat-head,
+  .revenue-stat-sub,
+  .chart-legend {
+    flex-wrap: wrap;
+  }
+
+  .revenue-stat-value {
+    overflow-wrap: anywhere;
+  }
+
+  .revenue-chart-panel {
+    padding: 16px;
+  }
+}

@@ -30,7 +30,31 @@
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
         <span><?= htmlspecialchars(currentUser()['fullname'] ?: currentUser()['username']) ?> (<?= getRoleName(currentRole()) ?>)</span>
       </a>
-      <a class="text-link" href="index.php?logout=1" style="color: #ef4444;" title="Đăng xuất">Đăng xuất</a>
+      <form method="POST" action="index.php"
+        style="display: inline-flex; margin: 0;">
+
+        <input type="hidden" name="action" value="logout">
+
+        <input type="hidden" name="csrf_token"
+          value="<?= htmlspecialchars(
+                    $_SESSION['csrf_token'] ?? '',
+                    ENT_QUOTES,
+                    'UTF-8'
+                  ) ?>">
+
+        <button type="submit"
+          class="text-link"
+          title="Đăng xuất"
+          style="color: #ef4444;
+                   background: transparent;
+                   border: 0;
+                   cursor: pointer;
+                   font: inherit;">
+
+          Đăng xuất
+
+        </button>
+      </form>
     <?php else: ?>
       <a class="text-link <?=active('login',$page)?>" href="index.php?page=login">Đăng nhập</a>
     <?php endif; ?>

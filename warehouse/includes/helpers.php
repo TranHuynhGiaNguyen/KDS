@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Warehouse Management System - Các hàm dùng chung cho bảo mật, URL, session và dữ liệu.
  */
@@ -83,104 +84,59 @@ if (!function_exists('warehouse_is_https_request')) {
 if (!function_exists('warehouse_session_start')) {
     function warehouse_session_start(): void
     {
-        if (session_status() !== PHP_SESSION_NONE || headers_sent()) {
-            return;
-        }
+        require_once __DIR__ .
+            '/../../includes/session-bootstrap.php';
 
-        $isHttps = warehouse_is_https_request();
-
-        $cookiePath = warehouse_base_url();
-        $cookiePath = ($cookiePath === '' ? '/' : rtrim($cookiePath, '/') . '/');
-
-        ini_set('session.use_strict_mode', '1');
-        ini_set('session.use_only_cookies', '1');
-
-        session_name('WAREHOUSE_SESSID');
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path'     => PHP_SAPI === 'cli' ? '/' : $cookiePath,
-            'domain'   => '',
-            'secure'   => $isHttps,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-
-        session_start();
+        smartdineSessionStart();
     }
 }
 
 if (!function_exists('warehouse_try_kds_sso')) {
-    /**
-     * Đồng bộ đăng nhập tự động từ phiên PHPSESSID của hệ thống KDS nếu có.
-     */
     function warehouse_try_kds_sso(mysqli $authConn): bool
     {
-        if (PHP_SAPI === 'cli' || headers_sent()) {
-            return false;
-        }
-        if (!empty($_SESSION['user_id']) && !empty($_SESSION['loggedin'])) {
-            return true;
-        }
-        $kdsSid = $_COOKIE['PHPSESSID'] ?? '';
-        if (!is_string($kdsSid) || !preg_match('/^[A-Za-z0-9,-]{16,128}$/', $kdsSid)) {
+        warehouse_session_start();
+
+        $userId = (int) ($_SESSION['user_id'] ?? 0);
+
+        if ($userId <= 0) {
             return false;
         }
 
-        $whSid = session_id();
-        session_write_close();
+        $stmt = $authConn->prepare(
+            'SELECT id, username, fullname, role, status
+             FROM users
+             WHERE id = ?
+             LIMIT 1'
+        );
 
-        // Đọc phiên KDS ở chế độ chỉ đọc để không khóa hoặc sửa session của KDS
-        session_name('PHPSESSID');
-        session_id($kdsSid);
-        @session_start(['read_and_close' => true]);
-        $kdsUserId = (int) ($_SESSION['user_id'] ?? 0);
-        $_SESSION = [];
-
-        // Khôi phục lại phiên riêng của Warehouse
-        $isHttps = warehouse_is_https_request();
-        $cookiePath = warehouse_base_url();
-        $cookiePath = ($cookiePath === '' ? '/' : rtrim($cookiePath, '/') . '/');
-
-        session_name('WAREHOUSE_SESSID');
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path'     => $cookiePath,
-            'domain'   => '',
-            'secure'   => $isHttps,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-        if ($whSid !== '' && preg_match('/^[A-Za-z0-9,-]{16,128}$/', $whSid)) {
-            session_id($whSid);
-        } else {
-            session_id(bin2hex(random_bytes(16)));
-        }
-        session_start();
-
-        if ($kdsUserId <= 0) {
-            return false;
-        }
-
-        $stmt = $authConn->prepare('SELECT id, username, fullname, role, status FROM users WHERE id = ? LIMIT 1');
-        $stmt->bind_param('i', $kdsUserId);
+        $stmt->bind_param('i', $userId);
         $stmt->execute();
+
         $user = $stmt->get_result()->fetch_assoc();
+
         $stmt->close();
 
-        $role = $user ? strtolower(trim((string) ($user['role'] ?? ''))) : '';
-        $allowedRoles = ['admin', 'shift_manager'];
-        if (!$user || ($user['status'] ?? '') !== 'active' || !in_array($role, $allowedRoles, true)) {
+        if (!$user || ($user['status'] ?? '') !== 'active') {
             return false;
         }
 
-        session_regenerate_id(true);
-        $_SESSION['user_id']    = (int) $user['id'];
-        $_SESSION['username']   = (string) $user['username'];
-        $_SESSION['fullname']   = (string) ($user['fullname'] ?? $user['username']);
-        $_SESSION['role']       = $role;
-        $_SESSION['loggedin']   = true;
-        $_SESSION['auth_src']   = 'smartdine_kds';
-        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        $role = strtolower(trim((string) ($user['role'] ?? '')));
+
+        if (!in_array($role, ['admin', 'shift_manager'], true)) {
+            return false;
+        }
+
+        $_SESSION['username'] = (string) $user['username'];
+        $_SESSION['fullname'] = (string) (
+            $user['fullname'] ?? $user['username']
+        );
+        $_SESSION['role'] = $role;
+        $_SESSION['loggedin'] = true;
+        $_SESSION['auth_src'] = 'smartdine_kds';
+
+        if (empty($_SESSION['csrf_token'])) {
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+        }
 
         return true;
     }

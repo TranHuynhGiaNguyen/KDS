@@ -3,7 +3,8 @@ require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tables.php';
 
-session_start();
+smartdineSessionStart();
+assert(session_status() === PHP_SESSION_ACTIVE, 'Session must be active');
 $_SESSION['user_id']  = 1;
 $_SESSION['username'] = 'admin';
 $_SESSION['role']     = 'admin';

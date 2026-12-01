@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Kiểm thử E2E:
  *  1. Mỗi bàn sinh duy nhất 1 mã QR gán cứng trong `qr_table_codes` trỏ tới `qr-order.php`.
@@ -9,7 +10,10 @@
 
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
+require_once __DIR__ . '/database-safety.php';
 
+$testSafetyPdo = kdsRequireTestDatabase();
+kdsRequireHttpTestDatabase($testSafetyPdo);
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tables.php';

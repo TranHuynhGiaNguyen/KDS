@@ -990,14 +990,80 @@ function toggleUserStatus($id) {
 
 function deleteUser($id) {
     $pdo = getDbConnection();
-    if (!$pdo) return ['success' => false, 'message' => 'Không thể kết nối cơ sở dữ liệu!'];
 
-    $stmt = $pdo->prepare("DELETE FROM `users` WHERE `id` = :id");
+    if (!$pdo) {
+        return [
+            'success' => false,
+            'message' => 'Không thể kết nối cơ sở dữ liệu!'
+        ];
+    }
+
+    $id = (int) $id;
+
     try {
-        $stmt->execute([':id' => (int) $id]);
-        return ['success' => true, 'message' => 'Đã xóa tài khoản nhân viên thành công!'];
+        $stmt = $pdo->prepare("
+            SELECT 1
+            FROM employee_attendance
+            WHERE user_id = :id
+            LIMIT 1
+        ");
+
+        $stmt->execute([':id' => $id]);
+
+        if ($stmt->fetchColumn()) {
+            return [
+                'success' => false,
+                'message' => 'Tài khoản đã có lịch sử chấm công. Vui lòng khóa tài khoản thay vì xóa để bảo toàn dữ liệu.'
+            ];
+        }
+
+        $stmt = $pdo->prepare("
+            SELECT 1
+            FROM attendance_adjustments
+            WHERE adjusted_by = :id
+            LIMIT 1
+        ");
+
+        $stmt->execute([':id' => $id]);
+
+        if ($stmt->fetchColumn()) {
+            return [
+                'success' => false,
+                'message' => 'Tài khoản đã có lịch sử điều chỉnh chấm công. Vui lòng khóa tài khoản thay vì xóa.'
+            ];
+        }
+
+        $stmt = $pdo->prepare("
+            DELETE FROM users WHERE id = :id
+        ");
+
+        $stmt->execute([':id' => $id]);
+
+        if ($stmt->rowCount() === 0) {
+            return [
+                'success' => false,
+                'message' => 'Không tìm thấy tài khoản nhân viên!'
+            ];
+        }
+
+        return [
+            'success' => true,
+            'message' => 'Đã xóa tài khoản nhân viên thành công!'
+        ];
     } catch (PDOException $e) {
-        return ['success' => false, 'message' => 'Lỗi xóa tài khoản: ' . $e->getMessage()];
+        error_log('deleteUser error: ' . $e->getMessage());
+
+        if ((int) ($e->errorInfo[1] ?? 0) === 1451) {
+            return [
+                'success' => false,
+                'message' => 'Tài khoản đang có dữ liệu liên quan. Vui lòng khóa tài khoản thay vì xóa.'
+            ];
+        }
+
+        return [
+            'success' => false,
+            'message' => 'Không thể xóa tài khoản. Vui lòng thử lại.'
+        ];
     }
 }
 

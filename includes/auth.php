@@ -1,33 +1,14 @@
-
 <?php
+
 /**
  * SmartDine - Hệ thống Xác thực & Phân quyền theo Vai trò (RBAC)
  */
 
-if (session_status() === PHP_SESSION_NONE) {
-    if (PHP_SAPI !== 'cli' && !headers_sent()) {
-        $forwardedProto = strtolower(trim(explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? ''))[0]));
-        $cfVisitor      = (string) ($_SERVER['HTTP_CF_VISITOR'] ?? '');
-        $isHttps = (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off')
-            || (($_SERVER['SERVER_PORT'] ?? '') === '443')
-            || ($forwardedProto === 'https')
-            || (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_SSL'] ?? '')) === 'on')
-            || (strpos($cfVisitor, '"https"') !== false);
-        ini_set('session.use_strict_mode', '1');
-        ini_set('session.use_only_cookies', '1');
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path'     => '/',
-            'domain'   => '',
-            'secure'   => $isHttps,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-    }
-    session_start();
-}
+require_once __DIR__ . '/session-bootstrap.php';
+smartdineSessionStart();
 
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/login-throttle.php';
 
 /*
 |--------------------------------------------------------------------------
@@ -188,6 +169,7 @@ function getStatusBadgeHtml($status): string
 |--------------------------------------------------------------------------
 */
 
+
 function loginUser($username, $password): array
 {
     $username = trim((string) $username);
@@ -200,97 +182,115 @@ function loginUser($username, $password): array
         ];
     }
 
-    // Lấy tài khoản từ database.
-    $user = getUserByUsername($username);
+    $invalid = [
+        'success' => false,
+        'message' => 'Tài khoản hoặc mật khẩu không chính xác!'
+    ];
 
-    if (!$user) {
-        return [
-            'success' => false,
-            'message' => 'Tài khoản hoặc mật khẩu không chính xác!'
-        ];
-    }
+    try {
+        $pdo = getDbConnection();
 
-    // Kiểm tra trạng thái tài khoản.
-    if (($user['status'] ?? '') !== 'active') {
-        return [
-            'success' => false,
-            'message' => 'Tài khoản này đã bị khóa. Vui lòng liên hệ Quản trị viên!'
-        ];
-    }
+        if (!$pdo) {
+            throw new RuntimeException('Database unavailable.');
+        }
 
-    // Kiểm tra vai trò hợp lệ.
-    $role = $user['role'] ?? '';
+        $user = getUserByUsername($username);
+        $userId = $user ? (int) $user['id'] : null;
+        $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 
-    if (!in_array($role, SMARTDINE_ROLES, true)) {
-        return [
-            'success' => false,
-            'message' => 'Tài khoản chưa được phân quyền hợp lệ. Vui lòng liên hệ Quản trị viên!'
-        ];
-    }
+        $role = $user['role'] ?? '';
+        $storedPassword = (string) ($user['password'] ?? '');
 
-    // Kiểm tra mật khẩu.
-    $storedPassword = (string) ($user['password'] ?? '');
+        $result = kdsLoginThrottle(
+            $pdo,
+            $userId,
+            $ip,
+            static function () use (
+                $user,
+                $role,
+                $password,
+                $storedPassword
+            ): bool {
+                if (
+                    !$user ||
+                    ($user['status'] ?? '') !== 'active' ||
+                    !in_array($role, SMARTDINE_ROLES, true)
+                ) {
+                    return false;
+                }
 
-    $passwordMatched = false;
+                return $storedPassword !== '' &&
+                    password_verify($password, $storedPassword);
+            }
+        );
 
-    if (
-        $storedPassword !== '' &&
-        password_verify($password, $storedPassword)
-    ) {
-        $passwordMatched = true;
+        // Periodically remove expired records.
+        try {
+            if (random_int(1, 100) === 1) {
+                kdsLoginThrottleCleanup($pdo);
+            }
+        } catch (Throwable $cleanupError) {
+            error_log('Login throttle cleanup failed.');
+        }
 
-        // Tự động nâng cấp thuật toán hash nếu cần.
-        if (password_needs_rehash($storedPassword, PASSWORD_DEFAULT)) {
+        if ($result['blocked']) {
+            $retryAfter = max(1, (int) $result['retry_after']);
+
+            return [
+                'success' => false,
+                'message' => 'Quá nhiều lần đăng nhập sai. Vui lòng thử lại sau '
+                    . $retryAfter . ' giây.'
+            ];
+        }
+
+        if (!$result['success']) {
+            return $invalid;
+        }
+
+        if (
+            password_needs_rehash(
+                $storedPassword,
+                PASSWORD_DEFAULT
+            )
+        ) {
             updateUserPassword($user['id'], $password);
         }
 
-    } elseif (
-        $storedPassword !== '' &&
-        hash_equals($storedPassword, $password)
-    ) {
-        // Tương thích tài khoản cũ lưu mật khẩu dạng văn bản.
-        $passwordMatched = true;
+        updateLastLogin($user['id']);
 
-        // Nâng cấp sang password_hash.
-        updateUserPassword($user['id'], $password);
-    }
+        if (!session_regenerate_id(true)) {
+            throw new RuntimeException('Session regeneration failed.');
+        }
 
-    if (!$passwordMatched) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+
+        $_SESSION['user_id'] = (int) $user['id'];
+        $_SESSION['username'] = $user['username'];
+        $_SESSION['fullname'] = $user['fullname'];
+        $_SESSION['role'] = $role;
+        $_SESSION['phone'] = $user['phone'] ?? '';
+        $_SESSION['email'] = $user['email'] ?? '';
+
+        $_SESSION['staff_user'] = $user['username'];
+        $_SESSION['staff_name'] = $user['fullname'];
+
+        unset($user['password']);
+
+        return [
+            'success' => true,
+            'message' => 'Đăng nhập thành công!',
+            'user' => $user
+        ];
+    } catch (Throwable $e) {
+        error_log('SmartDine authentication failed.');
+
         return [
             'success' => false,
-            'message' => 'Tài khoản hoặc mật khẩu không chính xác!'
+            'message' => 'Hệ thống đăng nhập tạm thời không khả dụng. Vui lòng thử lại sau.'
         ];
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | ĐĂNG NHẬP THÀNH CÔNG
-    |--------------------------------------------------------------------------
-    */
-
-    // Chỉ tái tạo session ID tại đây.
-    session_regenerate_id(true);
-
-    $_SESSION['user_id'] = (int) $user['id'];
-    $_SESSION['username'] = $user['username'];
-    $_SESSION['fullname'] = $user['fullname'];
-    $_SESSION['role'] = $role;
-    $_SESSION['phone'] = $user['phone'] ?? '';
-    $_SESSION['email'] = $user['email'] ?? '';
-
-    // Tương thích với các trang cũ.
-    $_SESSION['staff_user'] = $user['username'];
-    $_SESSION['staff_name'] = $user['fullname'];
-
-    // Cập nhật thời gian đăng nhập gần nhất.
-    updateLastLogin($user['id']);
-
-    return [
-        'success' => true,
-        'message' => 'Đăng nhập thành công!',
-        'user' => $user
-    ];
 }
+
 
 /*
 |--------------------------------------------------------------------------
@@ -300,29 +300,9 @@ function loginUser($username, $password): array
 
 function logoutUser(): void
 {
-    // Xóa toàn bộ dữ liệu session.
-    $_SESSION = [];
+    require_once __DIR__ . '/session-logout.php';
 
-    // Xóa cookie session.
-    if (ini_get('session.use_cookies')) {
-        $params = session_get_cookie_params();
-
-        setcookie(
-            session_name(),
-            '',
-            [
-                'expires' => time() - 42000,
-                'path' => $params['path'],
-                'domain' => $params['domain'],
-                'secure' => $params['secure'],
-                'httponly' => $params['httponly'],
-                'samesite' => $params['samesite'] ?? 'Lax'
-            ]
-        );
-    }
-
-    // Hủy session hiện tại.
-    session_destroy();
+    smartdineDestroyCurrentSession();
 }
 
 /*
@@ -366,6 +346,7 @@ function getRolePermissions(): array
         */
 
         'admin' => [
+            'attendance',
             'admin',
             'users',
             'dishes',
@@ -391,6 +372,7 @@ function getRolePermissions(): array
         */
 
         'shift_manager' => [
+            'attendance',
             'admin',
             'dishes',
             'tables',
@@ -414,6 +396,7 @@ function getRolePermissions(): array
         */
 
         'staff' => [
+            'attendance',
             'staff',
             'table-order',
             'bills',
@@ -433,6 +416,7 @@ function getRolePermissions(): array
         */
 
         'kitchen' => [
+            'attendance',
             'kitchen',
             'bills',
             'menu',

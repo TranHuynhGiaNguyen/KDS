@@ -5,6 +5,23 @@ if (!isAdmin()) {
     return;
 }
 
+// Bảo vệ các thao tác quản lý nhân viên
+if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+  $sessionToken = $_SESSION['csrf_token'] ?? '';
+  $requestToken = $_POST['csrf_token'] ?? '';
+
+  if (
+    !is_string($sessionToken) ||
+    !is_string($requestToken) ||
+    $sessionToken === '' ||
+    $requestToken === '' ||
+    !hash_equals($sessionToken, $requestToken)
+  ) {
+    http_response_code(403);
+    exit('CSRF token không hợp lệ. Vui lòng tải lại trang.');
+  }
+}
+
 // Xử lý các thao tác CRUD
 $msgSuccess = '';
 $msgError = '';
@@ -390,6 +407,7 @@ $stats = getUserStats();
                   <?php if (!$isSelf): ?>
                     <form method="POST" action="index.php?page=users" style="display:inline;" onsubmit="return confirm('Bạn có chắc muốn <?= $u['status'] === 'active' ? 'KHÓA' : 'MỞ KHÓA' ?> tài khoản nhân viên này?')">
                       <input type="hidden" name="action" value="toggle_status">
+                      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
                       <input type="hidden" name="user_id" value="<?= $u['id'] ?>">
                       <button type="submit" class="btn-icon <?= $u['status'] === 'active' ? 'btn-toggle-lock' : 'btn-toggle-unlock' ?>" title="<?= $u['status'] === 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản' ?>">
                         <?php if ($u['status'] === 'active'): ?>
@@ -472,6 +490,7 @@ $stats = getUserStats();
 
     <form method="POST" action="index.php?page=users" class="modal-form">
       <input type="hidden" name="action" value="add_user">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
 
       <div class="form-grid-2">
         <div class="form-group">
@@ -550,6 +569,7 @@ $stats = getUserStats();
 
     <form method="POST" action="index.php?page=users" class="modal-form" id="form-edit-user">
       <input type="hidden" name="action" value="edit_user">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="user_id" id="edit-user-id">
 
       <div class="form-grid-2">
@@ -631,6 +651,7 @@ $stats = getUserStats();
 
     <form method="POST" action="index.php?page=users" class="modal-form">
       <input type="hidden" name="action" value="reset_password">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="user_id" id="reset-pw-user-id">
 
       <div class="form-group">
@@ -666,6 +687,7 @@ $stats = getUserStats();
 
     <form method="POST" action="index.php?page=users" class="modal-form">
       <input type="hidden" name="action" value="delete_user">
+      <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES, 'UTF-8') ?>">
       <input type="hidden" name="user_id" id="delete-user-id">
 
       <div style="padding: 10px 0 20px;">

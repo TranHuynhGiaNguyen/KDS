@@ -1,0 +1,334 @@
+.am-page {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 24px;
+    color: #1e293b;
+}
+
+.am-page *,
+.am-page *::before,
+.am-page *::after {
+    box-sizing: border-box;
+}
+
+.am-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+}
+
+.am-heading h1 {
+    font-size: 26px;
+    margin: 0 0 6px;
+}
+
+.am-heading p {
+    color: #64748b;
+    margin: 0;
+}
+
+.am-stats,
+.am-report-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.am-stat,
+.am-card,
+.am-report-summary>div {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 20px;
+}
+
+.am-stat {
+    border-left: 4px solid currentColor;
+}
+
+.am-stat span,
+.am-report-summary span {
+    display: block;
+    color: #64748b;
+    font-size: 14px;
+    margin-bottom: 10px;
+}
+
+.am-stat strong {
+    font-size: 32px;
+}
+
+.am-blue {
+    color: #2563eb;
+}
+
+.am-green {
+    color: #15803d;
+}
+
+.am-gray {
+    color: #64748b;
+}
+
+.am-orange {
+    color: #ea580c;
+}
+
+.am-card {
+    margin-bottom: 20px;
+}
+
+.am-card h2,
+.am-dialog h2 {
+    font-size: 19px;
+    margin: 0 0 20px;
+}
+
+.am-table-wrap {
+    overflow-x: auto;
+    width: 100%;
+}
+
+.am-table {
+    width: 100%;
+    min-width: 650px;
+    border-collapse: collapse;
+}
+
+.am-table th,
+.am-table td {
+    padding: 14px 12px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 14px;
+}
+
+.am-table th {
+    background: #f8fafc;
+    color: #475569;
+    white-space: nowrap;
+}
+
+.am-table tbody tr:hover {
+    background: #f8fafc;
+}
+
+.am-status {
+    display: inline-block;
+    border-radius: 20px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.am-status-working {
+    color: #15803d;
+    background: #dcfce7;
+}
+
+.am-status-completed {
+    color: #475569;
+    background: #e2e8f0;
+}
+
+.am-status-not_started {
+    color: #c2410c;
+    background: #ffedd5;
+}
+
+.am-filters {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.am-filters label,
+.am-dialog label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.am-filters label {
+    flex: 1;
+    min-width: 140px;
+}
+
+.am-page input,
+.am-page select,
+.am-page textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    font: inherit;
+}
+
+.am-btn {
+    min-height: 44px;
+    padding: 10px 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #fff;
+    color: #334155;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.am-primary {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+}
+
+.am-btn:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.am-row-actions {
+    display: flex;
+    gap: 8px;
+}
+
+.am-row-actions .am-btn {
+    font-size: 12px;
+    white-space: nowrap;
+}
+
+.am-report-summary>div {
+    background: #f8fafc;
+    padding: 16px;
+}
+
+.am-report-summary strong {
+    font-size: 21px;
+    font-variant-numeric: tabular-nums;
+}
+
+.am-dialog {
+    width: min(500px, 92vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 24px;
+    border: 0;
+    border-radius: 16px;
+    color: #1e293b;
+    background: #fff;
+}
+
+.am-dialog::backdrop {
+    background: rgba(15, 23, 42, .55);
+}
+
+.am-dialog label {
+    margin-bottom: 16px;
+}
+
+.am-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.am-history-dialog {
+    width: min(750px, 92vw);
+}
+
+.am-history-item {
+    padding: 14px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    border-radius: 8px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+#am-message:not(:empty) {
+    padding: 12px;
+    margin-bottom: 16px;
+    border-radius: 8px;
+    background: #eff6ff;
+    color: #1d4ed8;
+}
+
+#am-message.am-error,
+#am-adjust-error {
+    color: #b91c1c;
+}
+
+.am-tabs {
+    display: flex;
+    gap: 8px;
+    padding: 16px 24px 0;
+}
+
+.am-tabs .am-active {
+    background: #2563eb;
+    color: #fff;
+    border-color: #2563eb;
+}
+
+.am-page[hidden],
+.attendance-page[hidden] {
+    display: none !important;
+}
+
+@media (max-width: 900px) {
+
+    .am-stats,
+    .am-report-summary {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .am-page {
+        padding: 16px;
+    }
+}
+
+@media (max-width: 480px) {
+    .am-heading {
+        align-items: flex-start;
+    }
+
+    .am-stat,
+    .am-card {
+        padding: 14px;
+    }
+
+    .am-stat strong {
+        font-size: 26px;
+    }
+
+    .am-filters label {
+        flex-basis: 100%;
+    }
+
+    .am-filters button {
+        width: 100%;
+    }
+}
+
+.am-export {
+    background: #15803d;
+    border-color: #15803d;
+    color: #fff;
+    white-space: nowrap;
+}
+
+.am-export:hover {
+    background: #166534;
+    border-color: #166534;
+}

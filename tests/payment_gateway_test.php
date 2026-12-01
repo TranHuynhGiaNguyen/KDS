@@ -1,7 +1,11 @@
 <?php
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
+require_once __DIR__ . '/database-safety.php';
 
+$testSafetyPdo = kdsRequireTestDatabase();
+kdsRequireHttpTestDatabase($testSafetyPdo);
+require_once __DIR__ . '/http-login.php';
 require_once __DIR__ . '/../includes/checkout.php';
 require_once __DIR__ . '/../includes/vietqr.php';
 require_once __DIR__ . '/../includes/payment-gateway.php';
@@ -121,23 +125,24 @@ try {
     assert($blockedManualQr === true, 'Phải chặn đóng bàn QR thủ công khi chưa có xác nhận Webhook');
 
     // Kiểm tra HTTP POST action=pay&pay=qr qua pages/payment.php bị từ chối và đơn vẫn open
-    $loginCtx = stream_context_create(['http' => [
-        'method' => 'POST',
-        'header' => "Content-Type: application/x-www-form-urlencoded\r\n",
-        'content' => http_build_query(['login_submit' => '1', 'username' => 'admin', 'password' => 'admin123']),
-        'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 5,
-    ]]);
-    @file_get_contents('http://localhost/KDS/index.php?page=login', false, $loginCtx);
-    $admCookie = '';
-    foreach ($http_response_header ?? [] as $h) {
-        if (stripos($h, 'Set-Cookie:') === 0 && preg_match('/Set-Cookie:\s*([^;]+)/i', $h, $m)) $admCookie = $m[1];
-    }
+    $admCookie = kdsTestHttpLogin(
+        'http://localhost/KDS',
+        'admin',
+        'admin123'
+    );
+
+    assert(
+        $admCookie !== '',
+        'Admin HTTP login with CSRF must succeed.'
+    );
     if ($admCookie !== '') {
         $postQrCtx = stream_context_create(['http' => [
             'method' => 'POST',
             'header' => "Content-Type: application/x-www-form-urlencoded\r\nCookie: $admCookie\r\n",
             'content' => http_build_query(['action' => 'pay', 'pay' => 'qr', 'discount_type' => 'none', 'discount_value' => 0]),
-            'ignore_errors' => true, 'follow_location' => 0, 'timeout' => 5,
+            'ignore_errors' => true,
+            'follow_location' => 0,
+            'timeout' => 5,
         ]]);
         $qrPostHtml = (string) @file_get_contents('http://localhost/KDS/index.php?page=payment&table=' . urlencode($tableCode), false, $postQrCtx);
         $stillOpen = $pdo->prepare("SELECT `status` FROM `orders` WHERE `id` = ?");

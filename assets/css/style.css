@@ -4214,3 +4214,116 @@ hr {
   color: #fff;
   border-color: var(--navy);
 }
+
+/* ===== SIDEBAR LOGOUT AND RESPONSIVE ===== */
+
+.sidebar {
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.sidebar > * {
+  flex-shrink: 0;
+}
+
+.sidebar > a > svg {
+  flex-shrink: 0;
+}
+
+.sidebar button.sidebar-logout-visible {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: calc(100% - 16px);
+  min-height: 44px;
+  margin: 12px 8px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s;
+}
+
+.sidebar button.sidebar-logout-visible:hover {
+  background: #dc2626;
+  color: #ffffff;
+  border-color: #dc2626;
+}
+
+.sidebar button.sidebar-logout-visible:focus-visible {
+  outline: 2px solid #f87171;
+  outline-offset: 2px;
+}
+
+.sidebar button.sidebar-logout-visible svg {
+  flex-shrink: 0;
+  color: inherit;
+}
+
+@media (min-width: 769px) and (max-width: 1100px) {
+  .sidebar {
+    padding: 20px 10px;
+  }
+
+  .sidebar > a:not(.brand) {
+    gap: 8px;
+    padding: 10px 8px;
+    font-size: 12px;
+  }
+
+  .sidebar .nav-badge {
+    flex-shrink: 0;
+    padding: 2px 5px;
+  }
+}
+
+@media (max-width: 768px) {
+  .sidebar {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 10px 12px;
+  }
+
+  .sidebar .sidebar-brand {
+    margin: 0;
+    padding: 8px;
+    border-bottom: 0;
+    white-space: nowrap;
+  }
+
+  .sidebar > a:not(.brand) {
+    gap: 8px;
+    margin: 0;
+    padding: 10px 12px;
+    white-space: nowrap;
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .sidebar button.sidebar-logout-visible {
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+
+  .sidebar .nav-badge {
+    flex-shrink: 0;
+  }
+}

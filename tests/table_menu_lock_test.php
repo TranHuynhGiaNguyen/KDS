@@ -1,4 +1,5 @@
 <?php
+
 /**
  * Kiểm thử E2E:
  *  1. Khách chọn menu qua QR -> khóa cứng menu bàn đến khi thanh toán xong.
@@ -10,7 +11,11 @@
 
 error_reporting(E_ALL);
 ini_set('display_errors', '1');
+require_once __DIR__ . '/database-safety.php';
 
+$testSafetyPdo = kdsRequireTestDatabase();
+kdsRequireHttpTestDatabase($testSafetyPdo);
+require_once __DIR__ . '/http-login.php';
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/tables.php';
@@ -91,27 +96,15 @@ $httpPostForm = static function (string $url, array $fields, string $cookie = ''
     return ['status' => $status, 'body' => $body, 'json' => json_decode($body, true)];
 };
 
-$loginAs = static function (string $username, string $password) use ($baseHttp): string {
-    $ctx = stream_context_create(['http' => [
-        'method'          => 'POST',
-        'header'          => "Content-Type: application/x-www-form-urlencoded\r\n",
-        'content'         => http_build_query(['login_submit' => '1', 'username' => $username, 'password' => $password]),
-        'ignore_errors'   => true,
-        'follow_location' => 0,
-        'timeout'         => 5,
-    ]]);
-    @file_get_contents($baseHttp . '/index.php?page=login', false, $ctx);
-    $status = 0;
-    $cookie = '';
-    foreach ($http_response_header ?? [] as $h) {
-        if (preg_match('#^HTTP/\S+\s+(\d{3})#', $h, $m)) {
-            $status = (int) $m[1];
-        }
-        if (stripos($h, 'Set-Cookie:') === 0 && preg_match('/Set-Cookie:\s*([^;]+)/i', $h, $m)) {
-            $cookie = $m[1];
-        }
-    }
-    return $status === 302 ? $cookie : '';
+$loginAs = static function (
+    string $username,
+    string $password
+) use ($baseHttp): string {
+    return kdsTestHttpLogin(
+        $baseHttp,
+        $username,
+        $password
+    );
 };
 
 $cleanupTable = static function () use ($pdo, $tableCode): void {
@@ -191,17 +184,15 @@ try {
     echo "  [PASS] Staff thêm thêm vé cùng gói Buffet đang khóa thành công\n";
 
     // 4. Quản lý ca (shift_manager) & Admin ĐƯỢC phép đổi vé sang Alacarte
-    $mgrCookie = '';
-    foreach (['shift123', 'manager123', '123456', 'shift_manager'] as $pw) {
-        $mgrCookie = $loginAs('shift_manager', $pw);
-        if ($mgrCookie !== '') {
-            break;
-        }
-    }
-    if ($mgrCookie === '') {
-        $mgrCookie = $loginAs('admin', 'admin123');
-    }
-    assert($mgrCookie !== '', 'Đăng nhập Quản lý ca / Admin phải thành công');
+    $mgrCookie = $loginAs(
+        'shift_manager',
+        'shift123'
+    );
+
+    assert(
+        $mgrCookie !== '',
+        'Shift manager HTTP login must succeed.'
+    );
 
     $mgrChangeAlacarte = $httpPostJson($baseHttp . '/api/table-menu.php', [
         'action'     => 'change_ticket',
@@ -245,14 +236,18 @@ try {
     }
     $_GET['table'] = $tableCode;
 
-    $_SESSION['user_id'] = 2; $_SESSION['role'] = 'staff'; $_SESSION['fullname'] = 'Staff';
+    $_SESSION['user_id'] = 2;
+    $_SESSION['role'] = 'staff';
+    $_SESSION['fullname'] = 'Staff';
     ob_start();
     include __DIR__ . '/../pages/table-order.php';
     $staffHtml = ob_get_clean();
     assert(strpos($staffHtml, 'VÉ BUFFET') !== false, 'Màn hình Staff POS phải hiển thị mục Vé Buffet');
     assert(strpos($staffHtml, 'data-open-change-ticket') === false, 'Staff thường không được thấy nút Đổi vé');
 
-    $_SESSION['user_id'] = 1; $_SESSION['role'] = 'shift_manager'; $_SESSION['fullname'] = 'Shift Manager';
+    $_SESSION['user_id'] = 1;
+    $_SESSION['role'] = 'shift_manager';
+    $_SESSION['fullname'] = 'Shift Manager';
     ob_start();
     include __DIR__ . '/../pages/table-order.php';
     $mgrHtml = ob_get_clean();

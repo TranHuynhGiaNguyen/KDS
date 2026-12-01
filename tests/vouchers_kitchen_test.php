@@ -6,7 +6,8 @@ require_once __DIR__ . '/../includes/revenue.php';
 require_once __DIR__ . '/../includes/vouchers.php';
 require_once __DIR__ . '/../includes/kitchen-metrics.php';
 
-session_start();
+smartdineSessionStart();
+assert(session_status() === PHP_SESSION_ACTIVE, 'Session must be active');
 $_SESSION['user_id'] = 1;
 $_SESSION['username'] = 'admin';
 $_SESSION['role'] = 'admin';
@@ -92,7 +93,8 @@ echo "         - Stations breakdown: " . count($kReport['station_breakdown']) . 
 
 echo "\n=== TEST 3: PAGE RENDERING CHECKS ===\n";
 
-function checkPageRender($file, $query = []) {
+function checkPageRender($file, $query = [])
+{
     $_GET = $query;
     ob_start();
     try {

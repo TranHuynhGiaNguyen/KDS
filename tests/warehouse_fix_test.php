@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 error_reporting(E_ALL);
@@ -26,7 +27,24 @@ function wcheck(string $label, bool $cond, string $detail = ''): void
 // 1. Bảo mật & Helper
 wcheck('warehouse_url sinh đúng đường dẫn', warehouse_url('login.php') === '/KDS/warehouse/login.php');
 wcheck('e() thoát HTML quotes & tags chuẩn ENT_QUOTES', e("<script>'\"&") === '&lt;script&gt;&#039;&quot;&amp;');
-wcheck('session_name tách biệt WAREHOUSE_SESSID', session_name() === 'WAREHOUSE_SESSID');
+wcheck(
+    'Warehouse sử dụng chung session PHPSESSID với KDS',
+    session_name() === 'PHPSESSID'
+);
+wcheck(
+    'Session cookie sử dụng đường dẫn chung',
+    session_get_cookie_params()['path'] === '/'
+);
+
+wcheck(
+    'Session cookie được bảo vệ HttpOnly',
+    session_get_cookie_params()['httponly'] === true
+);
+
+wcheck(
+    'Session sử dụng SameSite Lax',
+    session_get_cookie_params()['samesite'] === 'Lax'
+);
 wcheck('excel_safe chặn formula injection', excel_safe('=CMD()') === "'=CMD()" && excel_safe(150) === 150);
 wcheck('parse_warehouse_import_date hỗ trợ dd/mm/yyyy & chặn ngày sai', parse_warehouse_import_date('27/11/2026') === '2026-11-27' && parse_warehouse_import_date('2026-11-27') === '2026-11-27' && parse_warehouse_import_date('31/02/2026') === null);
 
@@ -51,12 +69,33 @@ foreach ($removedFiles as $rf) {
 
 require_once __DIR__ . '/../warehouse/config.php';
 $activeDb = $conn->query('SELECT DATABASE()')->fetch_row()[0] ?? '';
-wcheck('warehouse dùng chung database smartdine_kds', $activeDb === 'smartdine_kds' && $conn === $authConn);
+wcheck(
+    'Warehouse chỉ sử dụng database kiểm thử riêng',
+    $activeDb === 'smartdine_kds_auth_test'
+        && $conn === $authConn
+        && getenv('DB_NAME') === $activeDb
+        && getenv('WAREHOUSE_DB_NAME') === $activeDb
+        && getenv('WAREHOUSE_AUTH_DB_NAME') === $activeDb
+);
 
-$_SESSION['user_id'] = 999;
-$_SESSION['username'] = 'qa_tester';
+$testAdmin = $authConn->query(
+    "SELECT id, username, fullname, role
+     FROM users
+     WHERE role = 'admin'
+       AND status = 'active'
+     ORDER BY id ASC
+     LIMIT 1"
+)->fetch_assoc();
+
+wcheck(
+    'Tồn tại tài khoản Admin hợp lệ để kiểm thử',
+    !empty($testAdmin['id'])
+);
+
+$_SESSION['user_id'] = (int) $testAdmin['id'];
+$_SESSION['username'] = $testAdmin['username'];
+$_SESSION['fullname'] = $testAdmin['fullname'];
 $_SESSION['role'] = 'admin';
-$_SESSION['loggedin'] = true;
 
 require_once __DIR__ . '/../warehouse/includes/auth.php';
 
@@ -72,11 +111,36 @@ $_SESSION['role'] = 'admin';
 
 // 4. Kiểm tra mẫu template Excel đúng 4 cột: Mã, Tên SP, Ngày tháng năm nhập, Số lượng
 $tplPath = realpath(__DIR__ . '/../warehouse/inventory/download_template.php');
+$bootstrapPath = realpath(
+    __DIR__ . '/../includes/session-bootstrap.php'
+);
+
 $runner = "<?php\n" . sprintf(
-    'error_reporting(E_ALL); ini_set(\'display_errors\', \'1\'); session_name(\'WAREHOUSE_SESSID\'); session_start(); $_SESSION[\'user_id\']=999; $_SESSION[\'username\']=\'qa\'; $_SESSION[\'role\']=\'admin\'; $_SESSION[\'loggedin\']=true; require %s;',
+    'error_reporting(E_ALL);
+    ini_set("display_errors", "1");
+
+    require_once %s;
+    smartdineSessionStart();
+
+    $_SESSION["user_id"] = %d;
+    $_SESSION["role"] = "admin";
+
+    require %s;',
+
+    var_export($bootstrapPath, true),
+    (int) $testAdmin['id'],
     var_export($tplPath, true)
 );
-$proc = proc_open('php', [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+
+$proc = proc_open(
+    [PHP_BINARY],
+    [
+        0 => ['pipe', 'r'],
+        1 => ['pipe', 'w'],
+        2 => ['pipe', 'w']
+    ],
+    $pipes
+);
 fwrite($pipes[0], $runner);
 fclose($pipes[0]);
 $tplBin = (string) stream_get_contents($pipes[1]);

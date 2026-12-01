@@ -1,4 +1,5 @@
 <?php
+
 /**
  * SmartDine - Kiểm thử tự động Module Báo cáo & Thống kê Doanh thu
  */
@@ -9,9 +10,32 @@ require_once __DIR__ . '/../includes/checkout.php';
 
 echo "=== KIỂM THỬ MODULE DOANH THU (REVENUE DASHBOARD) ===\n";
 
+$expectedDb = 'smartdine_kds_revenue_test';
+
+if (
+    PHP_SAPI !== 'cli' ||
+    getenv('DB_NAME') !== $expectedDb ||
+    DB_NAME !== $expectedDb
+) {
+    fwrite(STDERR, "[FAIL] Revenue test requires isolated test database.\n");
+    exit(1);
+}
+
 $pdo = getRevenueDb();
 
-function assertTest(bool $condition, string $message): void {
+$activeDb = (string) $pdo->query(
+    'SELECT DATABASE()'
+)->fetchColumn();
+
+if ($activeDb !== $expectedDb) {
+    fwrite(STDERR, "[FAIL] Unsafe database: $activeDb\n");
+    exit(1);
+}
+
+echo "  [PASS] Database safety: $activeDb\n";
+
+function assertTest(bool $condition, string $message): void
+{
     if ($condition) {
         echo "  [PASS] $message\n";
     } else {

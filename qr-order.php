@@ -474,6 +474,7 @@ const QR_DATA = {
   let detailDish = null;
   let detailQty = 1;
   let submitting = false;
+  let globalOrderNote = '';
 
   let draftCart = [];
   try {
@@ -557,6 +558,12 @@ const QR_DATA = {
   };
 
   function persistCart() {
+    if (draftCart.length === 0) {
+      globalOrderNote = '';
+      const noteEl = document.getElementById('qr-order-global-note');
+      if (noteEl) noteEl.value = '';
+    }
+
     try {
       localStorage.setItem(storageKey, JSON.stringify(draftCart));
     } catch (e) {}
@@ -957,6 +964,14 @@ const QR_DATA = {
   }
 
   function renderCartView() {
+    const oldNote = document.getElementById('qr-order-global-note');
+
+    if (draftCart.length === 0) {
+      globalOrderNote = '';
+      if (oldNote) oldNote.value = '';
+    } else if (oldNote) {
+      globalOrderNote = oldNote.value;
+    }
     document.querySelectorAll('#screen-cart-view .qr-tab-btn').forEach(btn => {
       const tabName = btn.dataset.cartTab;
       btn.classList.toggle('active', tabName === activeCartTab);
@@ -1087,7 +1102,13 @@ const QR_DATA = {
             <div style="flex:1;min-width:0;">
               <div style="font-size:14px;font-weight:700;">${escHtml(item.name)}</div>
               <div style="font-size:12px;color:#6b7280;margin-top:3px;">${item.menu_type === 'buffet' && Number(item.price) <= 0 ? 'Buffet' : formatMoney(item.price)}</div>
-              ${item.note ? `<div style="font-size:11px;color:#b45309;margin-top:2px;">Ghi chú: ${escHtml(item.note)}</div>` : ''}
+              <input type="text"
+                data-cart-note-idx="${idx}"
+                value="${escHtml(item.note || '')}"
+                maxlength="200"
+                aria-label="Ghi chú cho ${escHtml(item.name)}"
+                placeholder="Ghi chú món..."
+                style="display:block;width:100%;min-width:0;box-sizing:border-box;margin-top:6px;padding:7px 8px;border:1px solid #d1d5db;border-radius:8px;font-size:12px;outline:none;">
             </div>
             <div class="qr-qty-control">
               <button type="button" data-cart-dec-idx="${idx}">-</button>
@@ -1098,7 +1119,7 @@ const QR_DATA = {
         `).join('')}
 
         <div style="margin-top:8px;">
-          <input type="text" id="qr-order-global-note" maxlength="120" placeholder="Ghi chú chung cho đơn (không bắt buộc)..." style="width:100%;height:40px;border:1px solid #d1d5db;border-radius:10px;padding:0 12px;font-size:13px;outline:none;">
+          <input type="text" id="qr-order-global-note" value="${escHtml(globalOrderNote)}" maxlength="120" placeholder="Ghi chú chung cho đơn (không bắt buộc)..." style="width:100%;height:40px;border:1px solid #d1d5db;border-radius:10px;padding:0 12px;font-size:13px;outline:none;">
         </div>
 
         <div style="margin-top:6px;padding:12px;border-radius:12px;background:#f9fafb;display:flex;justify-content:space-between;align-items:center;">
@@ -1168,7 +1189,14 @@ const QR_DATA = {
       }
 
       if (activeScreen === 'menu') renderMenuOrderScreen();
-      if (activeScreen === 'cart') renderCartView();
+      if (activeScreen === 'cart') {
+        if (
+          document.activeElement?.id !== 'qr-order-global-note' &&
+          !document.activeElement?.matches('[data-cart-note-idx]')
+        ) {
+          renderCartView();
+        }
+      }
     } catch (e) {}
   }
 
@@ -1227,6 +1255,10 @@ const QR_DATA = {
         showToast(data.message || 'Không gửi được đơn, vui lòng thử lại.');
         return;
       }
+
+      globalOrderNote = '';
+      const currentNote = document.getElementById('qr-order-global-note');
+      if (currentNote) currentNote.value = '';
 
       draftCart = [];
       persistCart();
@@ -1461,6 +1493,17 @@ const QR_DATA = {
       renderCartView();
       if (activeCartTab === 'ordered') refreshServerState();
     });
+  });
+
+  cartContentEl?.addEventListener('input', (e) => {
+    const noteInput = e.target.closest('[data-cart-note-idx]');
+    if (!noteInput) return;
+
+    const idx = Number(noteInput.dataset.cartNoteIdx);
+    if (!Number.isInteger(idx) || !draftCart[idx]) return;
+
+    draftCart[idx].note = noteInput.value.slice(0, 200);
+    persistCart();
   });
 
   cartContentEl?.addEventListener('click', (e) => {
