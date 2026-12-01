@@ -43,6 +43,10 @@ function ensureAttendanceQrSchema(PDO $pdo): void
                 CHARACTER SET ascii
                 COLLATE ascii_bin
                 NOT NULL,
+            qr_token VARCHAR(80)
+                CHARACTER SET ascii
+                COLLATE ascii_bin
+                DEFAULT NULL,
             pin_code CHAR(6)
                 CHARACTER SET ascii
                 COLLATE ascii_bin
@@ -83,6 +87,11 @@ function ensureAttendanceQrSchema(PDO $pdo): void
           DEFAULT CHARSET=utf8mb4
           COLLATE=utf8mb4_unicode_ci"
     );
+
+    $colQrToken = $pdo->query("SHOW COLUMNS FROM `attendance_qr_challenges` LIKE 'qr_token'")->fetch();
+    if (!$colQrToken) {
+        $pdo->exec("ALTER TABLE `attendance_qr_challenges` ADD COLUMN `qr_token` VARCHAR(80) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL AFTER `token_hash`");
+    }
 
     $colIn = $pdo->query("SHOW COLUMNS FROM `employee_attendance` LIKE 'check_in_method'")->fetch();
     if (!$colIn) {
@@ -168,7 +177,7 @@ function attendanceCreateQrChallenge(
 
         $cancelStmt = $pdo->prepare(
             "UPDATE `attendance_qr_challenges`
-             SET `status` = 'cancelled'
+             SET `status` = 'cancelled', `qr_token` = NULL
              WHERE `user_id` = ? AND `status` = 'pending'"
         );
         $cancelStmt->execute([$userId]);
@@ -185,10 +194,10 @@ function attendanceCreateQrChallenge(
 
         $insStmt = $pdo->prepare(
             "INSERT INTO `attendance_qr_challenges`
-             (`user_id`, `intent`, `token_hash`, `pin_code`, `status`, `expires_at`)
-             VALUES (?, ?, ?, ?, 'pending', NOW() + INTERVAL {$ttlSeconds} SECOND)"
+             (`user_id`, `intent`, `token_hash`, `qr_token`, `pin_code`, `status`, `expires_at`)
+             VALUES (?, ?, ?, ?, ?, 'pending', NOW() + INTERVAL {$ttlSeconds} SECOND)"
         );
-        $insStmt->execute([$userId, $intent, $tokenHash, $pinCode]);
+        $insStmt->execute([$userId, $intent, $tokenHash, $rawToken, $pinCode]);
         $challengeId = (int) $pdo->lastInsertId();
 
         $pdo->commit();
@@ -348,7 +357,7 @@ function attendanceConsumeQrToken(PDO $pdo, string $rawToken): array
 
         $upd = $pdo->prepare(
             "UPDATE `attendance_qr_challenges`
-             SET `status` = 'used', `used_method` = 'qr_dynamic', `used_at` = NOW()
+             SET `status` = 'used', `used_method` = 'qr_dynamic', `used_at` = NOW(), `qr_token` = NULL
              WHERE `id` = ? AND `status` = 'pending'"
         );
         $upd->execute([(int) $challenge['id']]);
@@ -540,7 +549,7 @@ function attendanceVerifyPinChallenge(
 
         $upd = $pdo->prepare(
             "UPDATE `attendance_qr_challenges`
-             SET `status` = 'used', `used_method` = 'qr_pin', `used_at` = NOW()
+             SET `status` = 'used', `used_method` = 'qr_pin', `used_at` = NOW(), `qr_token` = NULL
              WHERE `id` = ? AND `status` = 'pending'"
         );
         $upd->execute([(int) $challenge['id']]);
@@ -574,3 +583,91 @@ function attendanceVerifyPinChallenge(
         throw $e;
     }
 }
+
+/**
+ * Nhân viên hủy yêu cầu QR đang chờ trên điện thoại.
+ */
+function attendanceCancelQrChallenge(PDO $pdo, int $userId, int $challengeId): void
+{
+    ensureAttendanceQrSchema($pdo);
+
+    if ($challengeId > 0) {
+        $stmt = $pdo->prepare(
+            "UPDATE `attendance_qr_challenges`
+             SET `status` = 'cancelled', `qr_token` = NULL
+             WHERE `id` = ? AND `user_id` = ? AND `status` = 'pending'"
+        );
+        $stmt->execute([$challengeId, $userId]);
+        return;
+    }
+
+    $stmt = $pdo->prepare(
+        "UPDATE `attendance_qr_challenges`
+         SET `status` = 'cancelled', `qr_token` = NULL
+         WHERE `user_id` = ? AND `status` = 'pending'"
+    );
+    $stmt->execute([$userId]);
+}
+
+/**
+ * Hàng đợi yêu cầu chấm công QR 30s hiển thị trên máy POS của Admin & Quản lý ca.
+ * Không bị khóa kể cả khi Quản lý ca hoặc Admin đã tự chấm công cho bản thân.
+ */
+function attendanceManagerGetQrQueue(PDO $pdo, int $actorId): array
+{
+    ensureAttendanceQrSchema($pdo);
+
+    $stmt = $pdo->prepare(
+        "SELECT id, role, status FROM users WHERE id = ? LIMIT 1"
+    );
+    $stmt->execute([$actorId]);
+    $actor = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (
+        !$actor ||
+        $actor['status'] !== 'active' ||
+        !in_array($actor['role'], ['admin', 'shift_manager'], true)
+    ) {
+        throw new AttendanceException('Bạn không có quyền xem màn hình QR chấm công POS.');
+    }
+
+    $window = ATTENDANCE_QR_WINDOW_SECONDS;
+    $sql = "SELECT c.`id` AS challenge_id,
+                   c.`user_id`,
+                   u.`employee_code`,
+                   u.`fullname`,
+                   u.`role`,
+                   c.`intent`,
+                   c.`qr_token` AS token,
+                   c.`pin_code`,
+                   {$window} AS window_seconds,
+                   GREATEST(1, {$window} - TIMESTAMPDIFF(SECOND, c.`created_at`, NOW())) AS expires_in,
+                   c.`created_at`
+            FROM `attendance_qr_challenges` c
+            INNER JOIN `users` u ON u.`id` = c.`user_id`
+            WHERE c.`status` = 'pending'
+              AND c.`qr_token` IS NOT NULL
+              AND c.`expires_at` > NOW()
+              AND TIMESTAMPDIFF(SECOND, c.`created_at`, NOW()) <= {$window}
+              AND u.`status` = 'active'
+            ORDER BY c.`created_at` ASC, c.`id` ASC";
+
+    $rows = $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
+
+    return array_map(static function (array $row): array {
+        return [
+            'challenge_id'   => (int) $row['challenge_id'],
+            'user_id'        => (int) $row['user_id'],
+            'employee_code'  => (string) ($row['employee_code'] ?? ''),
+            'fullname'       => (string) $row['fullname'],
+            'role'           => (string) $row['role'],
+            'intent'         => (string) $row['intent'],
+            'token'          => (string) $row['token'],
+            'pin_code'       => (string) $row['pin_code'],
+            'window_seconds' => (int) $row['window_seconds'],
+            'expires_in'     => (int) $row['expires_in'],
+            'created_at'     => (string) $row['created_at'],
+        ];
+    }, $rows);
+}
+

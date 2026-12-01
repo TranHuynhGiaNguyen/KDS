@@ -514,6 +514,7 @@ document.addEventListener('DOMContentLoaded', () => {
         managerTab.setAttribute('aria-pressed', String(management));
 
         if (management) refresh();
+        window.dispatchEvent(new CustomEvent('smartdine:attendance-tab-switched'));
     }
 
     if (personal && personalTab && managerTab) {
@@ -532,4 +533,11 @@ document.addEventListener('DOMContentLoaded', () => {
             });
         }
     }, 30000);
+
+    window.addEventListener('smartdine:qr-queue-changed', () => {
+        if (!root.hidden && !busy) {
+            loadOverview().catch(() => {});
+            loadReport().catch(() => {});
+        }
+    });
 });

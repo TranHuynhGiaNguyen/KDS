@@ -153,11 +153,33 @@ try {
         $intent = is_string($_POST['intent'] ?? null) ? trim($_POST['intent']) : '';
         $challenge = attendanceCreateQrChallenge($pdo, $userId, $intent);
 
+        // Không trả token QR / mã 6 số về điện thoại nhân viên;
+        // QR và 6 số chỉ hiển thị trên màn hình máy POS (Admin / Quản lý ca).
         attendanceResponse(
             true,
-            'Đã tạo mã QR chấm công (hiệu lực 30 giây).',
-            $challenge
+            'Đã gửi yêu cầu chấm công QR lên màn hình POS (hiệu lực 30 giây).',
+            [
+                'challenge_id'   => $challenge['challenge_id'],
+                'intent'         => $challenge['intent'],
+                'window_seconds' => $challenge['window_seconds'],
+                'expires_in'     => $challenge['expires_in'],
+            ]
         );
+    }
+
+    if ($action === 'cancel_qr_challenge') {
+        $challengeId = filter_var(
+            $_POST['challenge_id'] ?? 0,
+            FILTER_VALIDATE_INT,
+            ['options' => ['min_range' => 0]]
+        );
+        if ($challengeId === false) {
+            attendanceResponse(false, 'Phiên chấm công không hợp lệ.', [], 400);
+        }
+
+        attendanceCancelQrChallenge($pdo, $userId, (int) $challengeId);
+
+        attendanceResponse(true, 'Đã hủy yêu cầu chấm công QR.', []);
     }
 
     if ($action === 'verify_pin_challenge') {

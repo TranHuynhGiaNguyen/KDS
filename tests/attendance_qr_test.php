@@ -45,7 +45,7 @@ try {
         "INSERT INTO users (username, password, fullname, role, status)
          VALUES (?, ?, ?, ?, 'active')"
     );
-    foreach (['admin', 'staff'] as $role) {
+    foreach (['admin', 'shift_manager', 'staff', 'kitchen'] as $role) {
         $stmt->execute([
             'att_qr_' . bin2hex(random_bytes(5)),
             password_hash(bin2hex(random_bytes(16)), PASSWORD_DEFAULT),
@@ -56,6 +56,8 @@ try {
     }
 
     $staffId = $tempIds['staff'];
+    $kitchenId = $tempIds['kitchen'];
+    $managerId = $tempIds['shift_manager'];
     $adminId = $tempIds['admin'];
 
     // 1. Tạo phiên QR 30s + mã 6 số khi bấm "Chấm công vào ca"
@@ -206,7 +208,62 @@ try {
         'Báo cáo quản lý trả về đúng check_in_method=qr_dynamic & check_out_method=qr_pin'
     );
 
-    // 11. Kiểm tra render HTML trang chấm công (không còn nút chấm thủ công trực tiếp kiểu cũ & có QR stage 30s + fallback 6 số)
+    // 11. Hàng đợi POS của Admin & Quản lý ca không bị khóa dù Quản lý ca tự chấm công
+    $mgrSelfCh = attendanceCreateQrChallenge($pdo, $managerId, 'check_in');
+    $mgrQueueWhilePending = attendanceManagerGetQrQueue($pdo, $adminId);
+    $mgrQueueIds = array_column($mgrQueueWhilePending, 'challenge_id');
+    qrCheck(
+        in_array($mgrSelfCh['challenge_id'], $mgrQueueIds, true),
+        'Admin POS nhận được yêu cầu QR vào ca của Quản lý ca'
+    );
+
+    attendanceConsumeQrToken($pdo, $mgrSelfCh['token']);
+    qrCheck(
+        attendanceGetOpenShift($pdo, $managerId) !== null,
+        'Quản lý ca tự chấm công vào ca qua QR thành công'
+    );
+
+    // Sau khi Quản lý ca ĐÃ vào ca, POS của Quản lý ca vẫn nhận QR của Phục vụ và Bếp liên tiếp
+    $pdo->prepare("UPDATE employee_attendance SET check_out_at = NOW() - INTERVAL 10 MINUTE, check_in_at = NOW() - INTERVAL 20 MINUTE WHERE user_id = ? AND check_out_at IS NOT NULL")
+        ->execute([$staffId]);
+    $staffChNext = attendanceCreateQrChallenge($pdo, $staffId, 'check_in');
+    $kitchenChNext = attendanceCreateQrChallenge($pdo, $kitchenId, 'check_in');
+
+    $queueForManager = attendanceManagerGetQrQueue($pdo, $managerId);
+    $qIds = array_column($queueForManager, 'challenge_id');
+    qrCheck(
+        in_array($staffChNext['challenge_id'], $qIds, true)
+            && in_array($kitchenChNext['challenge_id'], $qIds, true),
+        'Sau khi Quản lý ca chấm công, máy POS vẫn hiển thị QR cùng lúc cho nhiều nhân viên khác'
+    );
+
+    // Phục vụ quét xong -> biến mất khỏi hàng đợi, còn nguyên Bếp đang chờ
+    attendanceConsumeQrToken($pdo, $staffChNext['token']);
+    $queueAfterOne = attendanceManagerGetQrQueue($pdo, $managerId);
+    $qIdsAfterOne = array_column($queueAfterOne, 'challenge_id');
+    qrCheck(
+        !in_array($staffChNext['challenge_id'], $qIdsAfterOne, true)
+            && in_array($kitchenChNext['challenge_id'], $qIdsAfterOne, true),
+        'Người thứ 1 quét xong tự rời hàng đợi, POS tiếp tục giữ QR cho người tiếp theo'
+    );
+
+    // Hủy yêu cầu của Bếp -> biến mất ngay khỏi hàng đợi POS
+    attendanceCancelQrChallenge($pdo, $kitchenId, $kitchenChNext['challenge_id']);
+    $queueAfterCancel = attendanceManagerGetQrQueue($pdo, $managerId);
+    $qIdsAfterCancel = array_column($queueAfterCancel, 'challenge_id');
+    qrCheck(
+        !in_array($kitchenChNext['challenge_id'], $qIdsAfterCancel, true),
+        'Hủy yêu cầu trên điện thoại xóa ngay mã QR khỏi hàng đợi POS'
+    );
+
+    // Nhân viên thường không có quyền đọc hàng đợi POS
+    qrExpectRejected(
+        fn() => attendanceManagerGetQrQueue($pdo, $staffId),
+        'không có quyền',
+        'Chặn Phục vụ truy cập hàng đợi QR máy POS'
+    );
+
+    // 12. Kiểm tra render HTML: điện thoại KHÔNG tự hiện QR/PIN; POS Admin/Quản lý ca có hàng đợi & Widget toàn POS
     require_once __DIR__ . '/../includes/auth.php';
     smartdineSessionStart();
     $_SESSION['user_id'] = $adminId;
@@ -223,13 +280,28 @@ try {
     include __DIR__ . '/../pages/attendance.php';
     $attHtml = (string) ob_get_clean();
 
+    ob_start();
+    include __DIR__ . '/../includes/pos-qr-attendance-widget.php';
+    $widgetAdminHtml = (string) ob_get_clean();
+
+    $_SESSION['role'] = 'staff';
+    ob_start();
+    include __DIR__ . '/../includes/pos-qr-attendance-widget.php';
+    $widgetStaffHtml = (string) ob_get_clean();
+    $_SESSION['role'] = 'admin';
+
     qrCheck(
         strpos($attHtml, 'id="attendance-qr-stage"') !== false
-            && strpos($attHtml, 'id="attendance-qr-svg"') !== false
-            && strpos($attHtml, 'id="attendance-pin-display"') !== false
             && strpos($attHtml, 'id="attendance-pin-input"') !== false
-            && strpos($attHtml, 'id="am-qr-kiosk-dialog"') === false,
-        'Trang chấm công render QR stage 30s & nhập 6 số trực tiếp, đã gỡ Kiosk quản lý cũ'
+            && strpos($attHtml, 'id="attendance-qr-retry"') !== false
+            && strpos($attHtml, 'id="attendance-qr-svg"') === false
+            && strpos($attHtml, 'id="attendance-pin-display"') === false
+            && strpos($attHtml, 'id="am-qr-queue-grid"') !== false,
+        'Điện thoại chỉ hiển thị màn chờ & ô nhập 6 số; POS Quản lý ca/Admin hiển thị hàng đợi QR'
+    );
+    qrCheck(
+        strpos($widgetAdminHtml, 'id="pos-qr-widget"') !== false && trim($widgetStaffHtml) === '',
+        'Widget nổi POS QR chỉ render cho Admin / Quản lý ca (ẩn hoàn toàn với Staff)'
     );
     qrCheck(
         preg_match('/data-csrf\s*=\s*"([a-f0-9]{64})"/i', $attHtml) === 1,
@@ -251,5 +323,5 @@ try {
     echo "[INFO] Temporary QR attendance test records cleaned up.\n";
 }
 
-echo "\nTotal passed: $passed/26\n";
+echo "\nTotal passed: $passed/33\n";
 echo "[PASS] Attendance QR 30s & 6-digit PIN tests completed.\n";

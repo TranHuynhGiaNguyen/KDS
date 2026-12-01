@@ -171,6 +171,14 @@ try {
                 ['rows' => $data]
             );
         }
+
+        if ($action === 'qr_queue') {
+            attendanceManagementResponse(
+                true,
+                'Lấy danh sách QR chấm công POS thành công.',
+                ['items' => attendanceManagerGetQrQueue($pdo, $actorId)]
+            );
+        }
     }
 
     if ($method === 'POST') {

@@ -86,7 +86,7 @@ Hệ thống hỗ trợ 4 vai trò nội bộ trong `SMARTDINE_ROLES` (`includes
 
 ### E. Quản trị, Báo cáo, Chấm công QR & Kho (`pages/admin.php`, `pages/attendance.php`, `warehouse/`)
 - **Admin Dashboard (`pages/admin.php`):** Doanh thu theo ngày / tháng / khoảng ngày, phân tách theo khu vực, phương thức thanh toán, top món ăn, **Hiệu suất Bếp** (`includes/kitchen-metrics.php`), **Báo cáo Kết ca** (`includes/shift-reconciliation.php`), **Xuất Excel `.xlsx` / CSV** (`includes/excel-report.php`) và **In bảng kê** (`includes/print-bill-report.php`).
-- **Chấm công QR 30 giây & Quản lý Chấm công (`pages/attendance.php`, `qr-attendance.php`, `pages/attendance-management.php`):** Đã bỏ chấm công thủ công; khi bấm vào/ra ca, hệ thống hiển thị mã QR động tự làm mới sau mỗi `30` giây để nhân viên quét bằng điện thoại (xác nhận 1 chạm trên `qr-attendance.php`), kèm **mã 6 chữ số dự phòng** (giới hạn thử sai `5` lần / khóa `60s`), tự động tính giờ công qua đêm, lưu nhật ký điều chỉnh (`attendance_adjustments`) và xuất báo cáo Excel `.xlsx` (`api/attendance-export.php`).
+- **Chấm công QR 30 giây trên máy POS & Quản lý Chấm công (`pages/attendance.php`, `qr-attendance.php`, `pages/attendance-management.php`):** Đã bỏ chấm công thủ công; khi nhân viên bấm vào/ra ca trên **điện thoại**, hệ thống gửi yêu cầu lên máy **POS (`admin` / `shift_manager`)** để hiển thị mã QR động (`30` giây) và **mã 6 chữ số dự phòng** (kèm Popup nổi toàn màn hình POS, **không bị khóa** kể cả khi Quản lý ca tự chấm công cho bản thân). Nhân viên cầm điện thoại quét QR trên màn hình POS (hoặc gõ lại 6 số trên màn hình POS) để hoàn tất; tự động tính giờ công qua đêm, lưu nhật ký điều chỉnh (`attendance_adjustments`) và xuất báo cáo Excel `.xlsx` (`api/attendance-export.php`).
 - **Bảo vệ đăng nhập & Mã nhân viên (`includes/login-throttle.php`, `sql/08_employee_codes.sql`):** Tự động cấp mã nhân viên vĩnh viễn (`NV001`, `NV002`, ...) và giới hạn đăng nhập sai theo bảng `login_attempts`.
 - **Quản lý danh mục phụ trợ:** Thực đơn & Gói Buffet (`pages/dishes.php`), Bàn, Khu vực & QR bàn (`pages/tables.php`), Mã giảm giá (`pages/vouchers.php`), Nhân sự (`pages/users.php`), Lịch sử Bill (`pages/bills.php`).
 - **Quản lý Kho (`warehouse/`):** Tích hợp SSO từ KDS cho `admin` và `shift_manager`, giao diện sử dụng toàn bộ icon SVG đồng bộ; quản lý sản phẩm nguyên vật liệu, nhập kho, xuất kho an toàn chống âm tồn kho, lịch sử giao dịch, chốt tồn cuối ngày (`daily_stock.php`) và import Excel (`inventory_import.php`).
@@ -294,13 +294,14 @@ Bấm **Quản lý kho** ở Sidebar KDS để vào phân hệ kho (tự động
   - **Cập nhật thông tin liên hệ:** Sửa *Họ và tên*, *Số điện thoại*, *Email* và lưu lại (cập nhật tức thì lên phiên làm việc hiện tại).
   - **Đổi mật khẩu:** Nhập *Mật khẩu hiện tại*, *Mật khẩu mới* (tối thiểu 4 ký tự) và *Xác nhận mật khẩu mới* để đổi mật khẩu an toàn.
 
-#### 14. Chấm công QR 30s & Quản lý Chấm công (`index.php?page=attendance`) · *Tất cả role / Quản lý ca & Admin*
-- **Chấm công cá nhân (QR 30s & mã 6 số dự phòng):**
-  1. Bấm **Chấm công vào ca** (hoặc **Chấm công ra ca**) — hệ thống **không ghi nhận thủ công**, thay vào đó sinh và hiển thị **mã QR động ngay trên trang**, tự động làm mới sau mỗi `30` giây.
-  2. Dùng điện thoại quét mã QR để mở trang xác nhận [qr-attendance.php](qr-attendance.php) (không cần đăng nhập lại trên điện thoại), kiểm tra tên/mã nhân viên `NVxxx` rồi bấm xác nhận → trang máy tính tự đóng QR và cập nhật giờ công + phương thức `Quét QR`.
-  3. Trường hợp không quét được mã QR, nhập **mã 6 chữ số dự phòng** hiển thị bên cạnh QR vào ô xác nhận (phương thức `Mã 6 số`; nhập sai quá 5 lần sẽ tạm khóa 60 giây).
+#### 14. Chấm công QR 30s trên POS & Quản lý Chấm công (`index.php?page=attendance`) · *Tất cả role / Quản lý ca & Admin*
+- **Luồng chấm công cho Nhân viên trên điện thoại (kể cả Quản lý ca tự chấm công):**
+  1. Nhân viên đăng nhập tài khoản cá nhân trên **điện thoại** → mở **Chấm công** → bấm **Chấm công vào ca** (hoặc **Chấm công ra ca**).
+  2. Máy **POS** đang đăng nhập vai trò `shift_manager` hoặc `admin` sẽ tự động hiển thị thẻ **QR chấm công (hiệu lực `30` giây)** kèm **mã 6 chữ số** của nhân viên đó (hiện trực tiếp ở **Hàng đợi Chấm công QR** hoặc **Popup nổi** trên mọi màn hình POS).
+  3. Nhân viên dùng điện thoại quét mã QR trên màn hình POS → bấm xác nhận trên [qr-attendance.php](qr-attendance.php) (không cần đăng nhập lại), hoặc nhập lại **6 chữ số hiển thị trên POS** vào điện thoại nếu không quét được camera.
+  4. Ngay sau khi quét xong (hoặc hết 30s), thẻ QR biến mất khỏi POS và máy POS **tiếp tục sẵn sàng hiển thị QR cho nhân viên khác** mà không bao giờ bị khóa dù Quản lý ca đã vào ca.
 - **Tab Quản lý chấm công** *(Chỉ `shift_manager` & `admin`)*:
-  - Theo dõi trạng thái theo thời gian thực (*Đang làm việc / Đã ra ca / Chưa vào ca*), lọc báo cáo giờ công theo ngày/vai trò/nhân viên (tách chính xác ca làm qua đêm), xem phương thức vào/ra ca, điều chỉnh giờ công kèm lý do bắt buộc + lịch sử kiểm toán (`attendance_adjustments`), và xuất file Excel `.xlsx` (`api/attendance-export.php`).
+  - Nhận hàng đợi yêu cầu QR từ điện thoại nhân viên (`Hàng đợi Chấm công QR trên POS`), theo dõi trạng thái theo thời gian thực (*Đang làm việc / Đã ra ca / Chưa vào ca*), lọc báo cáo giờ công theo ngày/vai trò/nhân viên (tách chính xác ca làm qua đêm), xem phương thức vào/ra ca (`Quét QR` / `Mã 6 số`), điều chỉnh giờ công kèm lý do bắt buộc + lịch sử kiểm toán (`attendance_adjustments`), và xuất file Excel `.xlsx` (`api/attendance-export.php`).
   - *Lưu ý phân quyền:* `shift_manager` chỉ điều chỉnh được giờ công của `staff` và `kitchen`; không ai được tự điều chỉnh giờ công của chính mình.
 
 ---

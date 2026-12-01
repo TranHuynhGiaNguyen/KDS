@@ -286,11 +286,45 @@ try {
     if (
         $qrChallenge['status'] !== 200 ||
         ($qrChallenge['json']['success'] ?? false) !== true ||
-        empty($qrChallenge['json']['data']['challenge_id']) ||
-        empty($qrChallenge['json']['data']['pin_code'])
+        empty($qrChallenge['json']['data']['challenge_id'])
     ) {
         throw new RuntimeException(
             'Cannot create QR attendance challenge.'
+        );
+    }
+
+    securityCheck(
+        !isset($qrChallenge['json']['data']['token'])
+            && !isset($qrChallenge['json']['data']['pin_code']),
+        'Phone API create_qr_challenge does not expose token or PIN'
+    );
+
+    securityExpect(
+        securityRequest(
+            $management . '?action=qr_queue',
+            $staff['cookie']
+        ),
+        403,
+        false,
+        'Staff cannot inspect POS QR queue'
+    );
+
+    $posQueue = securityRequest(
+        $management . '?action=qr_queue',
+        $manager['cookie']
+    );
+    $queueItems = $posQueue['json']['data']['items'] ?? [];
+    $foundPin = '';
+    foreach ($queueItems as $item) {
+        if ((int) ($item['challenge_id'] ?? 0) === (int) $qrChallenge['json']['data']['challenge_id']) {
+            $foundPin = (string) ($item['pin_code'] ?? '');
+            break;
+        }
+    }
+
+    if ($foundPin === '') {
+        throw new RuntimeException(
+            'Manager POS QR queue did not receive staff challenge PIN.'
         );
     }
 
@@ -300,7 +334,7 @@ try {
         [
             'action' => 'verify_pin_challenge',
             'challenge_id' => (string) $qrChallenge['json']['data']['challenge_id'],
-            'pin_code' => (string) $qrChallenge['json']['data']['pin_code']
+            'pin_code' => $foundPin
         ]
     );
 
@@ -511,13 +545,25 @@ try {
         'QR challenge uses authenticated account'
     );
 
+    $posQueue2 = securityRequest(
+        $management . '?action=qr_queue',
+        $admin['cookie']
+    );
+    $foundPin2 = '';
+    foreach (($posQueue2['json']['data']['items'] ?? []) as $item) {
+        if ((int) ($item['challenge_id'] ?? 0) === (int) ($forgedRes['json']['data']['challenge_id'] ?? 0)) {
+            $foundPin2 = (string) ($item['pin_code'] ?? '');
+            break;
+        }
+    }
+
     $forgedPinRes = securityPost(
         $personal,
         $staff,
         [
             'action' => 'verify_pin_challenge',
             'challenge_id' => (string) ($forgedRes['json']['data']['challenge_id'] ?? ''),
-            'pin_code' => (string) ($forgedRes['json']['data']['pin_code'] ?? ''),
+            'pin_code' => $foundPin2,
             'user_id' => $kitchen['id']
         ]
     );
@@ -592,9 +638,9 @@ try {
     echo "[INFO] Temporary attendance records and users removed.\n";
 }
 
-echo "\nTotal passed: $passed/22\n";
+echo "\nTotal passed: $passed/24\n";
 
-if ($passed !== 22) {
+if ($passed !== 24) {
     throw new RuntimeException(
         'Unexpected number of security checks.'
     );

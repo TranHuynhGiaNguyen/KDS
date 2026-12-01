@@ -49,7 +49,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
     <header class="attendance-heading">
         <div>
             <h1>Chấm công</h1>
-            <p>Bấm vào nút chấm công và quét mã QR trên điện thoại (tự làm mới mỗi 30 giây)</p>
+            <p>Bấm nút chấm công trên điện thoại để hiển thị mã QR 30 giây lên màn hình POS của Quản lý ca / Admin</p>
         </div>
 
         <div id="attendance-date"></div>
@@ -120,29 +120,28 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
                         <path d="M14 20h3"></path>
                     </svg>
                     <div>
-                        <strong id="attendance-qr-stage-title">Quét mã QR bằng điện thoại để vào ca</strong>
-                        <small>Mở camera điện thoại quét mã bên dưới, mã tự động làm mới sau mỗi 30 giây</small>
+                        <strong id="attendance-qr-stage-title">Đang hiển thị mã QR trên máy POS</strong>
+                        <small id="attendance-qr-stage-desc">Vui lòng dùng điện thoại quét mã QR đang hiện trên màn hình POS (Quản lý ca / Admin) trong vòng 30 giây.</small>
                     </div>
                 </div>
-                <button type="button" id="attendance-qr-cancel" class="attendance-refresh">Đóng mã QR</button>
+                <button type="button" id="attendance-qr-cancel" class="attendance-refresh">Hủy</button>
             </div>
 
-            <div class="attendance-qr-stage-body">
-                <div class="attendance-qr-code-panel">
-                    <div id="attendance-qr-svg" class="attendance-qr-svg" aria-label="Mã QR chấm công"></div>
-                    <div class="attendance-qr-progress" aria-hidden="true">
-                        <div id="attendance-qr-progress-fill" class="attendance-qr-progress-fill"></div>
-                    </div>
-                    <small id="attendance-qr-countdown">Tự làm mới sau 30s</small>
+            <div class="attendance-wait-panel">
+                <div class="attendance-wait-timer-row">
+                    <span id="attendance-qr-countdown">Mã trên máy POS còn hiệu lực: 30s</span>
+                    <button type="button" id="attendance-qr-retry" class="attendance-btn attendance-retry-btn" hidden>
+                        Gửi lại mã QR mới (30s)
+                    </button>
+                </div>
+                <div class="attendance-qr-progress attendance-wait-progress" aria-hidden="true">
+                    <div id="attendance-qr-progress-fill" class="attendance-qr-progress-fill"></div>
                 </div>
 
                 <div class="attendance-pin-fallback">
-                    <div class="attendance-pin-card">
-                        <span>Trường hợp không thể quét mã QR, sử dụng mã 6 chữ số:</span>
-                        <strong id="attendance-pin-display" class="attendance-pin-display">------</strong>
-                        <small>Nhập 6 chữ số hiển thị phía trên vào ô bên dưới để xác nhận</small>
-                    </div>
-
+                    <p class="attendance-pin-help">
+                        Trường hợp không quét được QR bằng camera, hãy nhập <strong>6 chữ số</strong> đang hiển thị dưới mã QR trên màn hình POS:
+                    </p>
                     <form id="attendance-pin-form" class="attendance-pin-form" autocomplete="off">
                         <input type="text"
                             id="attendance-pin-input"
@@ -150,7 +149,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
                             pattern="\d{6}"
                             maxlength="6"
                             autocomplete="one-time-code"
-                            placeholder="Nhập mã 6 chữ số...">
+                            placeholder="Nhập 6 chữ số trên POS...">
                         <button type="submit"
                             id="attendance-pin-submit"
                             class="attendance-btn attendance-pin-btn">

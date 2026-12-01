@@ -54,6 +54,21 @@ if (
 
     <div id="am-message" role="status" aria-live="polite"></div>
 
+    <div class="am-card" id="am-qr-queue-card">
+        <div class="pos-qr-queue-head">
+            <div>
+                <h2>Nhận Chấm công QR tại quầy POS</h2>
+            </div>
+            <span id="am-qr-queue-badge" class="pos-qr-live-badge">Sẵn sàng nhận yêu cầu (30s)</span>
+        </div>
+
+        <div id="am-qr-queue-empty" class="pos-qr-queue-empty">
+            Chưa có nhân viên nào bấm chấm công. Khi nhân viên bấm Vào ca / Ra ca trên điện thoại, mã QR (30s) và mã 6 số sẽ tự động hiển thị tại đây.
+        </div>
+
+        <div id="am-qr-queue-grid" class="pos-qr-grid" hidden></div>
+    </div>
+
     <div class="am-card">
         <h2>Trạng thái nhân viên hiện tại</h2>
 

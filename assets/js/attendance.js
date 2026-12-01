@@ -20,11 +20,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const qrStage = document.getElementById('attendance-qr-stage');
     const qrStageTitle = document.getElementById('attendance-qr-stage-title');
+    const qrStageDesc = document.getElementById('attendance-qr-stage-desc');
     const qrCancelBtn = document.getElementById('attendance-qr-cancel');
-    const qrSvgWrap = document.getElementById('attendance-qr-svg');
+    const qrRetryBtn = document.getElementById('attendance-qr-retry');
     const qrProgressFill = document.getElementById('attendance-qr-progress-fill');
     const qrCountdown = document.getElementById('attendance-qr-countdown');
-    const pinDisplay = document.getElementById('attendance-pin-display');
     const pinForm = document.getElementById('attendance-pin-form');
     const pinInput = document.getElementById('attendance-pin-input');
     const pinSubmit = document.getElementById('attendance-pin-submit');
@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let challengeExpiresAtMs = 0;
     let challengePollTimer = null;
     let challengeCountdownTimer = null;
-    let challengeRefreshing = false;
+    let challengeExpired = false;
 
     document.getElementById('attendance-date').textContent =
         new Intl.DateTimeFormat('vi-VN', {
@@ -112,7 +112,10 @@ document.addEventListener('DOMContentLoaded', () => {
             busy || !ready || !activeShift;
 
         if (pinSubmit) {
-            pinSubmit.disabled = busy || !activeChallenge;
+            pinSubmit.disabled = busy || !activeChallenge || challengeExpired;
+        }
+        if (pinInput) {
+            pinInput.disabled = busy || !activeChallenge || challengeExpired;
         }
 
         refresh.disabled = busy;
@@ -238,20 +241,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    function buildPhoneQrUrl(token) {
-        const url = new URL('qr-attendance.php', window.location.href);
-        url.search = '';
-        url.hash = '';
-        url.searchParams.set('token', token);
-        return url.toString();
-    }
-
-    function formatPinDisplay(pin) {
-        const str = String(pin || '');
-        return str.length === 6 ? `${str.slice(0, 3)} ${str.slice(3)}` : '------';
-    }
-
-    function closeQrStage() {
+    function stopTimers() {
         if (challengePollTimer) {
             clearInterval(challengePollTimer);
             challengePollTimer = null;
@@ -260,13 +250,18 @@ document.addEventListener('DOMContentLoaded', () => {
             clearInterval(challengeCountdownTimer);
             challengeCountdownTimer = null;
         }
+    }
+
+    function closeWaitingStage() {
+        stopTimers();
         activeChallenge = null;
         challengeExpiresAtMs = 0;
+        challengeExpired = false;
         if (qrStage) {
             qrStage.hidden = true;
         }
-        if (qrSvgWrap) {
-            qrSvgWrap.replaceChildren();
+        if (qrRetryBtn) {
+            qrRetryBtn.hidden = true;
         }
         if (pinInput) {
             pinInput.value = '';
@@ -274,8 +269,23 @@ document.addEventListener('DOMContentLoaded', () => {
         updateButtons();
     }
 
+    function markChallengeExpired() {
+        challengeExpired = true;
+        stopTimers();
+        if (qrCountdown) {
+            qrCountdown.textContent = 'Mã QR trên POS đã hết hạn (30 giây).';
+        }
+        if (qrProgressFill) {
+            qrProgressFill.style.width = '0%';
+        }
+        if (qrRetryBtn) {
+            qrRetryBtn.hidden = false;
+        }
+        updateButtons();
+    }
+
     function updateChallengeCountdown() {
-        if (!activeChallenge || !qrStage || qrStage.hidden) {
+        if (!activeChallenge || !qrStage || qrStage.hidden || challengeExpired) {
             return;
         }
 
@@ -284,62 +294,57 @@ document.addEventListener('DOMContentLoaded', () => {
         const pct = Math.max(0, Math.min(100, (remain / winSec) * 100));
 
         if (qrCountdown) {
-            qrCountdown.textContent = `Tự làm mới sau ${remain}s`;
+            qrCountdown.textContent = `Mã QR trên POS còn hiệu lực: ${remain}s`;
         }
         if (qrProgressFill) {
             qrProgressFill.style.width = `${pct}%`;
         }
 
-        if (remain <= 0 && !challengeRefreshing && !root.hidden) {
-            requestQrChallenge(activeChallenge.intent, true);
+        if (remain <= 0) {
+            pollChallengeStatus(true);
         }
     }
 
-    function renderQrChallenge(challenge) {
+    function openWaitingStage(challenge) {
         activeChallenge = challenge;
+        challengeExpired = false;
         const winSec = Math.max(1, Number(challenge.window_seconds) || 30);
         const expiresIn = Math.max(1, Number(challenge.expires_in) || winSec);
         challengeExpiresAtMs = performance.now() + expiresIn * 1000;
 
         if (qrStageTitle) {
             qrStageTitle.textContent = challenge.intent === 'check_out'
-                ? 'Quét mã QR bằng điện thoại để ra ca'
-                : 'Quét mã QR bằng điện thoại để vào ca';
+                ? 'Đang hiển thị mã QR RA CA trên màn hình POS'
+                : 'Đang hiển thị mã QR VÀO CA trên màn hình POS';
         }
-        if (pinDisplay) {
-            pinDisplay.textContent = formatPinDisplay(challenge.pin_code);
+        if (qrStageDesc) {
+            qrStageDesc.textContent = challenge.intent === 'check_out'
+                ? 'Hãy hướng camera điện thoại quét mã QR vừa hiện trên máy POS của Quản lý ca / Admin để hoàn tất ra ca.'
+                : 'Hãy hướng camera điện thoại quét mã QR vừa hiện trên máy POS của Quản lý ca / Admin để hoàn tất vào ca.';
         }
-        if (qrSvgWrap && typeof qrcode === 'function') {
-            const qr = qrcode(0, 'M');
-            qr.addData(buildPhoneQrUrl(challenge.token));
-            qr.make();
-            qrSvgWrap.innerHTML = qr.createSvgTag({ cellSize: 5, margin: 1, scalable: true });
+        if (qrRetryBtn) {
+            qrRetryBtn.hidden = true;
+        }
+        if (pinInput) {
+            pinInput.value = '';
         }
         if (qrStage) {
             qrStage.hidden = false;
         }
 
-        if (!challengeCountdownTimer) {
-            challengeCountdownTimer = setInterval(updateChallengeCountdown, 500);
-        }
-        if (!challengePollTimer) {
-            challengePollTimer = setInterval(pollChallengeStatus, 1500);
-        }
+        stopTimers();
+        challengeCountdownTimer = setInterval(updateChallengeCountdown, 500);
+        challengePollTimer = setInterval(() => pollChallengeStatus(false), 1500);
 
         updateChallengeCountdown();
         updateButtons();
     }
 
-    async function requestQrChallenge(intent, isAutoRefresh = false) {
-        if (challengeRefreshing || (!isAutoRefresh && (busy || !ready))) {
-            return;
-        }
+    async function requestQrChallenge(intent) {
+        if (busy || !ready) return;
 
-        challengeRefreshing = true;
-        if (!isAutoRefresh) {
-            busy = true;
-            updateButtons();
-        }
+        busy = true;
+        updateButtons();
 
         try {
             const result = await request({
@@ -351,26 +356,39 @@ document.addEventListener('DOMContentLoaded', () => {
                 })
             });
 
-            renderQrChallenge(result.data);
-            if (!isAutoRefresh) {
-                showMessage('');
-            }
+            openWaitingStage(result.data);
+            showMessage('');
+            window.dispatchEvent(new CustomEvent('smartdine:qr-attendance-updated'));
         } catch (error) {
-            if (isAutoRefresh) {
-                closeQrStage();
-            }
             showMessage(error.message, true);
             await loadData().catch(() => {});
         } finally {
-            challengeRefreshing = false;
-            if (!isAutoRefresh) {
-                busy = false;
-                updateButtons();
-            }
+            busy = false;
+            updateButtons();
         }
     }
 
-    async function pollChallengeStatus() {
+    async function cancelQrChallenge() {
+        const challengeId = activeChallenge?.challenge_id || 0;
+        closeWaitingStage();
+        if (!challengeId) return;
+
+        try {
+            await request({
+                method: 'POST',
+                body: new URLSearchParams({
+                    action: 'cancel_qr_challenge',
+                    challenge_id: String(challengeId),
+                    csrf_token: csrf
+                })
+            });
+            window.dispatchEvent(new CustomEvent('smartdine:qr-attendance-updated'));
+        } catch {
+            // Bỏ qua lỗi khi hủy phiên đã hết hạn.
+        }
+    }
+
+    async function pollChallengeStatus(expireOnZero = false) {
         if (!activeChallenge || root.hidden || document.hidden) {
             return;
         }
@@ -387,26 +405,29 @@ document.addEventListener('DOMContentLoaded', () => {
 
             if (result.data.status === 'used') {
                 const actionWord = result.data.intent === 'check_out' ? 'ra ca' : 'vào ca';
-                closeQrStage();
+                closeWaitingStage();
                 showMessage(`Chấm công ${actionWord} thành công qua mã QR!`);
                 await loadData();
-            } else if (result.data.status === 'expired' && !challengeRefreshing) {
-                await requestQrChallenge(activeChallenge.intent, true);
+                window.dispatchEvent(new CustomEvent('smartdine:qr-attendance-updated'));
+            } else if (result.data.status === 'expired' || result.data.status === 'cancelled' || expireOnZero) {
+                markChallengeExpired();
             }
         } catch {
-            // Bỏ qua lỗi mạng tạm thời trong chu kỳ poll.
+            if (expireOnZero) {
+                markChallengeExpired();
+            }
         }
     }
 
     async function submitPinFallback() {
-        if (busy || !activeChallenge) return;
+        if (busy || !activeChallenge || challengeExpired) return;
 
         const cleanPin = (pinInput ? pinInput.value : '').replace(/\D+/g, '').slice(0, 6);
         if (pinInput) {
             pinInput.value = cleanPin;
         }
         if (cleanPin.length !== 6) {
-            showMessage('Vui lòng nhập đủ 6 chữ số hiển thị trên màn hình.', true);
+            showMessage('Vui lòng nhập đủ 6 chữ số hiển thị dưới QR trên màn hình POS.', true);
             pinInput?.focus();
             return;
         }
@@ -425,9 +446,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 })
             });
 
-            closeQrStage();
+            closeWaitingStage();
             showMessage(result.message);
             await loadData();
+            window.dispatchEvent(new CustomEvent('smartdine:qr-attendance-updated'));
         } catch (error) {
             showMessage(error.message, true);
             await loadData().catch(() => {});
@@ -438,15 +460,22 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     checkIn.addEventListener('click', () => {
-        requestQrChallenge('check_in', false);
+        requestQrChallenge('check_in');
     });
 
     checkOut.addEventListener('click', () => {
-        requestQrChallenge('check_out', false);
+        requestQrChallenge('check_out');
     });
 
     if (qrCancelBtn) {
-        qrCancelBtn.addEventListener('click', closeQrStage);
+        qrCancelBtn.addEventListener('click', cancelQrChallenge);
+    }
+
+    if (qrRetryBtn) {
+        qrRetryBtn.addEventListener('click', () => {
+            const intent = activeChallenge?.intent || (activeShift ? 'check_out' : 'check_in');
+            requestQrChallenge(intent);
+        });
     }
 
     if (pinInput) {
@@ -467,8 +496,8 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) {
             refreshData();
-            if (activeChallenge) {
-                pollChallengeStatus();
+            if (activeChallenge && !challengeExpired) {
+                pollChallengeStatus(false);
             }
         }
     });

@@ -532,6 +532,21 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
     <?php endif; ?>
 
+    <!-- POS QR CHẤM CÔNG CHO ADMIN / QUẢN LÝ CA -->
+    <?php if ($isDashboard && isManagerOrAdmin()): ?>
+        <?php if (!in_array($page, ['tables', 'payment', 'table-order', 'attendance'], true)): ?>
+            <script
+                defer
+                src="<?= htmlspecialchars(assetUrl('assets/js/vendor/qrcode.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+        <?php endif; ?>
+        <link
+            rel="stylesheet"
+            href="<?= htmlspecialchars(assetUrl('assets/css/pos-qr-attendance.css'), ENT_QUOTES, 'UTF-8') ?>">
+        <script
+            defer
+            src="<?= htmlspecialchars(assetUrl('assets/js/pos-qr-attendance.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+    <?php endif; ?>
+
     <!-- JAVASCRIPT CHUNG -->
     <script
         defer
@@ -617,6 +632,12 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
 
         </main>
+
+        <?php
+        if (isManagerOrAdmin()) {
+            include __DIR__ . '/includes/pos-qr-attendance-widget.php';
+        }
+        ?>
 
     <?php else: ?>
 

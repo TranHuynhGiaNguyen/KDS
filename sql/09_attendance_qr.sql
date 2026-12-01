@@ -9,6 +9,10 @@ CREATE TABLE IF NOT EXISTS attendance_qr_challenges (
         CHARACTER SET ascii
         COLLATE ascii_bin
         NOT NULL,
+    qr_token VARCHAR(80)
+        CHARACTER SET ascii
+        COLLATE ascii_bin
+        DEFAULT NULL,
     pin_code CHAR(6)
         CHARACTER SET ascii
         COLLATE ascii_bin
