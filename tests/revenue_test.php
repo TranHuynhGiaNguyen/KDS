@@ -1,4 +1,5 @@
 <?php
+
 /**
  * SmartDine - Kiểm thử tự động Module Báo cáo & Thống kê Doanh thu
  */
@@ -9,9 +10,32 @@ require_once __DIR__ . '/../includes/checkout.php';
 
 echo "=== KIỂM THỬ MODULE DOANH THU (REVENUE DASHBOARD) ===\n";
 
+$expectedDb = 'smartdine_kds_revenue_test';
+
+if (
+    PHP_SAPI !== 'cli' ||
+    getenv('DB_NAME') !== $expectedDb ||
+    DB_NAME !== $expectedDb
+) {
+    fwrite(STDERR, "[FAIL] Revenue test requires isolated test database.\n");
+    exit(1);
+}
+
 $pdo = getRevenueDb();
 
-function assertTest(bool $condition, string $message): void {
+$activeDb = (string) $pdo->query(
+    'SELECT DATABASE()'
+)->fetchColumn();
+
+if ($activeDb !== $expectedDb) {
+    fwrite(STDERR, "[FAIL] Unsafe database: $activeDb\n");
+    exit(1);
+}
+
+echo "  [PASS] Database safety: $activeDb\n";
+
+function assertTest(bool $condition, string $message): void
+{
     if ($condition) {
         echo "  [PASS] $message\n";
     } else {
@@ -50,7 +74,7 @@ try {
     $itemSql->execute([$testOrderId, 'Trà đào cam sả', 35000, 2]); // 70.000đ
     // Tạm tính: 220.000đ, Phí phục vụ 5%: 11.000đ, VAT 8%: 18.480đ, Tổng: 249.480đ
 
-    $invId = checkoutTable($pdo, 'B03', ['type' => 'none', 'value' => 0], 'qr', 0, 1);
+    $invId = checkoutTable($pdo, 'B03', ['type' => 'none', 'value' => 0], 'qr', 0, 1, null, null, '', ['webhook_verified' => true, 'provider' => 'test_webhook']);
     assertTest($invId > 0, "Tạo hóa đơn thực tế thành công cho bàn B03 (Invoice ID: $invId)");
 
     $dayAfter = getRevenueByDate($pdo, date('Y-m-d'));
@@ -63,6 +87,8 @@ try {
 
     // Dọn dẹp sau khi kiểm thử để giữ CSDL hoàn toàn sạch
     $pdo->exec('SET FOREIGN_KEY_CHECKS = 0');
+    $pdo->exec('TRUNCATE TABLE `service_ratings`');
+    $pdo->exec('TRUNCATE TABLE `payment_intents`');
     $pdo->exec('TRUNCATE TABLE `payments`');
     $pdo->exec('TRUNCATE TABLE `invoice_items`');
     $pdo->exec('TRUNCATE TABLE `invoices`');

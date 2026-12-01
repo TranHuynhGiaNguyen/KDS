@@ -1,11 +1,10 @@
-
 <?php
 
 ob_start();
 
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
-}
+require_once __DIR__ . '/includes/session-bootstrap.php';
+
+smartdineSessionStart();
 
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/auth.php';
@@ -17,6 +16,7 @@ require_once __DIR__ . '/includes/auth.php';
 */
 
 $allowedPages = [
+    'attendance',
     'bills',
     'staff',
     'table-order',
@@ -40,6 +40,7 @@ $allowedPages = [
 ];
 
 $pageTitles = [
+    'attendance'   => 'Chấm công',
     'login'        => 'Đăng nhập hệ thống — SmartDine',
     'admin'        => 'Tổng quan Quản trị — SmartDine',
     'users'        => 'Quản lý tài khoản nhân viên — SmartDine',
@@ -57,6 +58,7 @@ $pageTitles = [
     'profile'      => 'Hồ sơ cá nhân — SmartDine',
     'vouchers'     => 'Quản lý Mã giảm giá — SmartDine',
     'reservations' => 'Quản lý đặt bàn — SmartDine'
+
 ];
 
 /*
@@ -72,8 +74,8 @@ if (!function_exists('assetUrl')) {
 
         return $path . (
             is_file($file)
-                ? '?v=' . filemtime($file)
-                : ''
+            ? '?v=' . filemtime($file)
+            : ''
         );
     }
 }
@@ -93,15 +95,38 @@ if (!function_exists('active')) {
 |--------------------------------------------------------------------------
 */
 
+// Chặn đăng xuất bằng phương thức GET
 if (
     (isset($_GET['logout']) && $_GET['logout'] === '1') ||
     (isset($_GET['action']) && $_GET['action'] === 'logout')
 ) {
-    // Gọi hàm đăng xuất trong auth.php.
+    http_response_code(405);
+    header('Allow: POST');
+    exit('Phương thức đăng xuất không hợp lệ.');
+}
+
+// Xử lý đăng xuất bằng POST và CSRF
+if (
+    ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' &&
+    ($_POST['action'] ?? '') === 'logout'
+) {
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    $requestToken = $_POST['csrf_token'] ?? '';
+
+    if (
+        !is_string($sessionToken) ||
+        !is_string($requestToken) ||
+        $sessionToken === '' ||
+        $requestToken === '' ||
+        !hash_equals($sessionToken, $requestToken)
+    ) {
+        http_response_code(403);
+        exit('CSRF token không hợp lệ.');
+    }
+
     logoutUser();
 
-    // Chuyển về trang đăng nhập.
-    header('Location: index.php?page=login');
+    header('Location: index.php?page=login', true, 303);
     exit;
 }
 
@@ -145,8 +170,16 @@ if ($page === 'booking-history') {
 }
 
 if ($page === 'qr-order') {
+    $qrParam    = trim((string) ($_GET['qr'] ?? ''));
     $tableParam = trim((string) ($_GET['table'] ?? ''));
-    $targetUrl = 'qr-order.php' . ($tableParam !== '' ? ('?table=' . urlencode($tableParam)) : '');
+    $qs = [];
+    if ($qrParam !== '') {
+        $qs['qr'] = $qrParam;
+    }
+    if ($tableParam !== '') {
+        $qs['table'] = $tableParam;
+    }
+    $targetUrl = 'qr-order.php' . ($qs !== [] ? ('?' . http_build_query($qs)) : '');
     header('Location: ' . $targetUrl);
     exit;
 }
@@ -169,13 +202,31 @@ if (
     $_SERVER['REQUEST_METHOD'] === 'POST' &&
     isset($_POST['login_submit'])
 ) {
-    $username = trim((string) ($_POST['username'] ?? ''));
-    $password = (string) ($_POST['password'] ?? '');
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    $requestToken = $_POST['csrf_token'] ?? '';
+
+    if (
+        !is_string($sessionToken) ||
+        !is_string($requestToken) ||
+        $sessionToken === '' ||
+        $requestToken === '' ||
+        !hash_equals($sessionToken, $requestToken)
+    ) {
+        http_response_code(403);
+        exit('Phiên đăng nhập không hợp lệ. Vui lòng tải lại trang.');
+    }
+
+    $username = is_string($_POST['username'] ?? null)
+        ? trim($_POST['username'])
+        : '';
+
+    $password = is_string($_POST['password'] ?? null)
+        ? $_POST['password']
+        : '';
 
     if ($username === '' || $password === '') {
 
         $loginError = 'Vui lòng nhập đầy đủ tên đăng nhập và mật khẩu.';
-
     } else {
 
         $result = loginUser($username, $password);
@@ -223,6 +274,7 @@ $currentTitle = $pageTitles[$page] ?? 'SmartDine Restaurant System';
 $isDashboard = in_array(
     $page,
     [
+        'attendance',
         'staff',
         'table-order',
         'kitchen',
@@ -250,6 +302,7 @@ $bodyClass = $page === 'login'
 */
 
 $dashboardPages = [
+    'attendance'   => 'attendance.php',
     'staff'        => 'staff.php',
     'table-order'  => 'table-order.php',
     'kitchen'      => 'kitchen.php',
@@ -279,15 +332,12 @@ $customerPages = [
 if ($page === 'login') {
 
     $pageFile = __DIR__ . '/pages/login.php';
-
 } elseif ($isDashboard && isset($dashboardPages[$page])) {
 
     $pageFile = __DIR__ . '/pages/' . $dashboardPages[$page];
-
 } elseif (isset($customerPages[$page])) {
 
     $pageFile = __DIR__ . '/pages/' . $customerPages[$page];
-
 } else {
 
     $pageFile = '';
@@ -313,8 +363,7 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
     <meta
         name="viewport"
-        content="width=device-width, initial-scale=1"
-    >
+        content="width=device-width, initial-scale=1">
 
     <title>
         <?= htmlspecialchars($currentTitle, ENT_QUOTES, 'UTF-8') ?>
@@ -323,21 +372,14 @@ if ($pageFile !== '' && !is_file($pageFile)) {
     <!-- CSS CHÍNH -->
     <link
         rel="stylesheet"
-        href="<?= htmlspecialchars(assetUrl('assets/css/style.css'), ENT_QUOTES, 'UTF-8') ?>"
-    >
+        href="<?= htmlspecialchars(assetUrl('assets/css/style.css'), ENT_QUOTES, 'UTF-8') ?>">
 
     <!-- ADMIN -->
     <?php if ($page === 'admin'): ?>
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/revenue.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
-
-        <link
-            rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/revenue.css'), ENT_QUOTES, 'UTF-8') ?>">
 
     <?php endif; ?>
 
@@ -346,8 +388,15 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/visual-floor.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/visual-floor.css'), ENT_QUOTES, 'UTF-8') ?>">
+
+    <?php endif; ?>
+
+    <?php if ($page === 'tables'): ?>
+
+        <script
+            defer
+            src="<?= htmlspecialchars(assetUrl('assets/js/vendor/qrcode.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
     <?php endif; ?>
 
@@ -356,23 +405,19 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/payment.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/payment.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/receipt.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/receipt.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <script
             defer
-            src="<?= htmlspecialchars(assetUrl('assets/js/vendor/qrcode.js'), ENT_QUOTES, 'UTF-8') ?>"
-        ></script>
+            src="<?= htmlspecialchars(assetUrl('assets/js/vendor/qrcode.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
         <script
             defer
-            src="<?= htmlspecialchars(assetUrl('assets/js/payment.js'), ENT_QUOTES, 'UTF-8') ?>"
-        ></script>
+            src="<?= htmlspecialchars(assetUrl('assets/js/payment.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
     <?php endif; ?>
 
@@ -381,18 +426,15 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/kitchen.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/kitchen.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <script
             defer
-            src="<?= htmlspecialchars(assetUrl('assets/js/kitchen.js'), ENT_QUOTES, 'UTF-8') ?>"
-        ></script>
+            src="<?= htmlspecialchars(assetUrl('assets/js/kitchen.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
     <?php endif; ?>
 
@@ -401,18 +443,15 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/bills.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/bills.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <script
             defer
-            src="<?= htmlspecialchars(assetUrl('assets/js/bills.js'), ENT_QUOTES, 'UTF-8') ?>"
-        ></script>
+            src="<?= htmlspecialchars(assetUrl('assets/js/bills.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
     <?php endif; ?>
 
@@ -421,18 +460,19 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/receipt.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/receipt.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/orders.css'), ENT_QUOTES, 'UTF-8') ?>">
 
         <script
             defer
-            src="<?= htmlspecialchars(assetUrl('assets/js/order-items.js'), ENT_QUOTES, 'UTF-8') ?>"
-        ></script>
+            src="<?= htmlspecialchars(assetUrl('assets/js/vendor/qrcode.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+
+        <script
+            defer
+            src="<?= htmlspecialchars(assetUrl(currentRole() === 'staff' ? 'assets/js/order-items.js' : 'assets/js/order-items-classic.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
     <?php endif; ?>
 
@@ -441,8 +481,7 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <script
             defer
-            src="<?= htmlspecialchars(assetUrl('assets/js/table-actions.js'), ENT_QUOTES, 'UTF-8') ?>"
-        ></script>
+            src="<?= htmlspecialchars(assetUrl('assets/js/table-actions.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
     <?php endif; ?>
 
@@ -451,107 +490,150 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
         <link
             rel="stylesheet"
-            href="<?= htmlspecialchars(assetUrl('assets/css/ai-ordering.css'), ENT_QUOTES, 'UTF-8') ?>"
-        >
+            href="<?= htmlspecialchars(assetUrl('assets/css/ai-ordering.css'), ENT_QUOTES, 'UTF-8') ?>">
+
+    <?php endif; ?>
+
+    <?php if ($page === 'attendance'): ?>
+        <script defer
+            src="<?= htmlspecialchars(
+                        assetUrl('assets/js/vendor/qrcode.js'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>"></script>
+        <link rel="stylesheet"
+            href="<?= htmlspecialchars(
+                        assetUrl('assets/css/attendance-management.css'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>">
+        <script defer
+            src="<?= htmlspecialchars(
+                        assetUrl('assets/js/attendance-management.js'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>"></script>
+
+        <link
+            rel="stylesheet"
+            href="<?= htmlspecialchars(
+                        assetUrl('assets/css/attendance.css'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>">
+
+        <script
+            defer
+            src="<?= htmlspecialchars(
+                        assetUrl('assets/js/attendance.js'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>"></script>
 
     <?php endif; ?>
 
     <!-- JAVASCRIPT CHUNG -->
     <script
         defer
-        src="<?= htmlspecialchars(assetUrl('assets/js/app.js'), ENT_QUOTES, 'UTF-8') ?>"
-    ></script>
+        src="<?= htmlspecialchars(assetUrl('assets/js/app.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
 
 </head>
 
 <body class="<?= htmlspecialchars($bodyClass, ENT_QUOTES, 'UTF-8') ?>">
 
-<?php if ($page === 'login'): ?>
-
-    <?php include $pageFile; ?>
-
-<?php elseif ($isDashboard): ?>
-
-    <!-- SIDEBAR -->
-    <?php include __DIR__ . '/includes/sidebar.php'; ?>
-
-    <main class="dashboard-main">
-
-        <!-- THÔNG BÁO LỖI -->
-        <?php if (!empty($_SESSION['flash_error'])): ?>
-
-            <div class="flash-alert flash-error">
-
-                <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                >
-                    <circle cx="12" cy="12" r="10"></circle>
-                    <line x1="12" y1="8" x2="12" y2="12"></line>
-                    <line x1="12" y1="16" x2="12.01" y2="16"></line>
-                </svg>
-
-                <span>
-                    <?= htmlspecialchars($_SESSION['flash_error'], ENT_QUOTES, 'UTF-8') ?>
-                </span>
-
-            </div>
-
-            <?php unset($_SESSION['flash_error']); ?>
-
-        <?php endif; ?>
-
-        <!-- THÔNG BÁO THÀNH CÔNG -->
-        <?php if (!empty($_SESSION['flash_success'])): ?>
-
-            <div class="flash-alert flash-success">
-
-                <svg
-                    width="20"
-                    height="20"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                >
-                    <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                    <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                </svg>
-
-                <span>
-                    <?= htmlspecialchars($_SESSION['flash_success'], ENT_QUOTES, 'UTF-8') ?>
-                </span>
-
-            </div>
-
-            <?php unset($_SESSION['flash_success']); ?>
-
-        <?php endif; ?>
-
-        <!-- NỘI DUNG TRANG -->
-        <?php include $pageFile; ?>
-
-    </main>
-
-<?php else: ?>
-
-    <!-- THANH ĐIỀU HƯỚNG KHÁCH HÀNG -->
-    <?php include __DIR__ . '/includes/customer-nav.php'; ?>
-
-    <main class="customer-main">
+    <?php if ($page === 'login'): ?>
 
         <?php include $pageFile; ?>
 
-    </main>
+    <?php elseif ($isDashboard): ?>
 
-    <!-- AI ORDERING WIDGET -->
-    <?php include __DIR__ . '/includes/customer-ai-widget.php'; ?>
+        <!-- SIDEBAR -->
+        <?php include __DIR__ . '/includes/sidebar.php'; ?>
 
-<?php endif; ?>
+        <main class="dashboard-main">
+
+            <!-- THÔNG BÁO LỖI -->
+            <?php if (!empty($_SESSION['flash_error'])): ?>
+
+                <div class="flash-alert flash-error">
+
+                    <svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="8" x2="12" y2="12"></line>
+                        <line x1="12" y1="16" x2="12.01" y2="16"></line>
+                    </svg>
+
+                    <span>
+                        <?= htmlspecialchars($_SESSION['flash_error'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+
+                </div>
+
+                <?php unset($_SESSION['flash_error']); ?>
+
+            <?php endif; ?>
+
+            <!-- THÔNG BÁO THÀNH CÔNG -->
+            <?php if (!empty($_SESSION['flash_success'])): ?>
+
+                <div class="flash-alert flash-success">
+
+                    <svg
+                        width="20"
+                        height="20"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        stroke-width="2">
+                        <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                        <polyline points="22 4 12 14.01 9 11.01"></polyline>
+                    </svg>
+
+                    <span>
+                        <?= htmlspecialchars($_SESSION['flash_success'], ENT_QUOTES, 'UTF-8') ?>
+                    </span>
+
+                </div>
+
+                <?php unset($_SESSION['flash_success']); ?>
+
+            <?php endif; ?>
+
+
+            <!-- NỘI DUNG TRANG -->
+            <?php
+            if ($page === 'attendance') {
+                define('SMARTDINE_ATTENDANCE_PAGE', true);
+            }
+
+            include $pageFile;
+            ?>
+
+
+        </main>
+
+    <?php else: ?>
+
+        <!-- THANH ĐIỀU HƯỚNG KHÁCH HÀNG -->
+        <?php include __DIR__ . '/includes/customer-nav.php'; ?>
+
+        <main class="customer-main">
+
+            <?php include $pageFile; ?>
+
+        </main>
+
+        <!-- AI ORDERING WIDGET -->
+        <?php include __DIR__ . '/includes/customer-ai-widget.php'; ?>
+
+    <?php endif; ?>
 
 </body>
+
 </html>

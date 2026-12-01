@@ -1,0 +1,216 @@
+<?php
+
+if (!defined('SMARTDINE_ATTENDANCE_PAGE')) {
+    http_response_code(403);
+    exit('Truy cập không hợp lệ.');
+}
+
+if (!isLoggedIn()) {
+    http_response_code(403);
+    exit('Vui lòng đăng nhập.');
+}
+
+$attendanceIdentityStmt = getDbConnection()->prepare(
+    'SELECT employee_code, fullname FROM users WHERE id = ?'
+);
+$attendanceIdentityStmt->execute([
+    (int) ($_SESSION['user_id'] ?? 0)
+]);
+$attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
+
+?>
+<?php if (in_array(currentRole(), ['admin', 'shift_manager'], true)): ?>
+    <nav class="am-tabs" aria-label="Chức năng chấm công">
+        <button type="button"
+            id="am-tab-personal"
+            class="am-btn am-active"
+            aria-pressed="true">
+            Chấm công cá nhân
+        </button>
+
+        <button type="button"
+            id="am-tab-management"
+            class="am-btn"
+            aria-pressed="false">
+            Quản lý chấm công
+        </button>
+    </nav>
+<?php endif; ?>
+<section class="attendance-page"
+    id="attendance-page"
+    data-api="api/attendance.php"
+    data-role="<?= htmlspecialchars(currentRole(), ENT_QUOTES, 'UTF-8') ?>"
+    data-csrf="<?= htmlspecialchars(
+                    $_SESSION['csrf_token'] ?? '',
+                    ENT_QUOTES,
+                    'UTF-8'
+                ) ?>">
+
+    <header class="attendance-heading">
+        <div>
+            <h1>Chấm công</h1>
+            <p>Bấm vào nút chấm công và quét mã QR trên điện thoại (tự làm mới mỗi 30 giây)</p>
+        </div>
+
+        <div id="attendance-date"></div>
+    </header>
+
+    <div class="attendance-card">
+
+        <div class="attendance-employee">
+            <div class="attendance-avatar">NV</div>
+
+            <div>
+                <h3><?= htmlspecialchars(
+                        $attendanceIdentity['fullname'] ?? ($_SESSION['fullname'] ?? 'Nhân viên'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?></h3>
+
+                <p>Mã NV: <?= htmlspecialchars($attendanceIdentity['employee_code'] ?? '—', ENT_QUOTES, 'UTF-8') ?> · Chấm công QR cá nhân</p>
+            </div>
+        </div>
+
+        <div class="attendance-clock-panel">
+
+            <span id="attendance-status"
+                class="attendance-status">
+                Đang tải...
+            </span>
+
+            <p>Thời gian làm việc</p>
+
+            <div id="attendance-timer">
+                00:00:00
+            </div>
+
+            <p id="attendance-start">
+                Chưa có ca làm việc
+            </p>
+
+        </div>
+
+        <div class="attendance-actions" id="attendance-action-buttons">
+
+            <button type="button"
+                id="attendance-check-in"
+                class="attendance-btn attendance-in"
+                disabled>
+                Chấm công vào ca
+            </button>
+
+            <button type="button"
+                id="attendance-check-out"
+                class="attendance-btn attendance-out"
+                disabled>
+                Chấm công ra ca
+            </button>
+
+        </div>
+
+        <div id="attendance-qr-stage" class="attendance-qr-stage" hidden>
+            <div class="attendance-qr-stage-head">
+                <div class="attendance-qr-title">
+                    <svg class="att-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="7" height="7"></rect>
+                        <rect x="14" y="3" width="7" height="7"></rect>
+                        <rect x="3" y="14" width="7" height="7"></rect>
+                        <path d="M14 14h3v3h-3z"></path>
+                        <path d="M17 17h4v4h-4z"></path>
+                        <path d="M14 20h3"></path>
+                    </svg>
+                    <div>
+                        <strong id="attendance-qr-stage-title">Quét mã QR bằng điện thoại để vào ca</strong>
+                        <small>Mở camera điện thoại quét mã bên dưới, mã tự động làm mới sau mỗi 30 giây</small>
+                    </div>
+                </div>
+                <button type="button" id="attendance-qr-cancel" class="attendance-refresh">Đóng mã QR</button>
+            </div>
+
+            <div class="attendance-qr-stage-body">
+                <div class="attendance-qr-code-panel">
+                    <div id="attendance-qr-svg" class="attendance-qr-svg" aria-label="Mã QR chấm công"></div>
+                    <div class="attendance-qr-progress" aria-hidden="true">
+                        <div id="attendance-qr-progress-fill" class="attendance-qr-progress-fill"></div>
+                    </div>
+                    <small id="attendance-qr-countdown">Tự làm mới sau 30s</small>
+                </div>
+
+                <div class="attendance-pin-fallback">
+                    <div class="attendance-pin-card">
+                        <span>Trường hợp không thể quét mã QR, sử dụng mã 6 chữ số:</span>
+                        <strong id="attendance-pin-display" class="attendance-pin-display">------</strong>
+                        <small>Nhập 6 chữ số hiển thị phía trên vào ô bên dưới để xác nhận</small>
+                    </div>
+
+                    <form id="attendance-pin-form" class="attendance-pin-form" autocomplete="off">
+                        <input type="text"
+                            id="attendance-pin-input"
+                            inputmode="numeric"
+                            pattern="\d{6}"
+                            maxlength="6"
+                            autocomplete="one-time-code"
+                            placeholder="Nhập mã 6 chữ số...">
+                        <button type="submit"
+                            id="attendance-pin-submit"
+                            class="attendance-btn attendance-pin-btn">
+                            Xác nhận 6 số
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div id="attendance-message"
+            role="status"
+            aria-live="polite"></div>
+
+        <p class="attendance-note">
+            Thời gian chấm công được ghi nhận theo giờ máy chủ. Bắt buộc xác nhận bằng quét mã QR hoặc mã 6 chữ số.
+        </p>
+
+    </div>
+
+    <div class="attendance-card">
+
+        <div class="attendance-history-heading">
+            <h2>Lịch sử chấm công</h2>
+
+            <button type="button"
+                id="attendance-refresh"
+                class="attendance-refresh">
+                Làm mới
+            </button>
+        </div>
+
+        <div class="attendance-table-wrap">
+            <table class="attendance-table">
+                <thead>
+                    <tr>
+                        <th>Ngày</th>
+                        <th>Vào ca</th>
+                        <th>Ra ca</th>
+                        <th>Giờ công</th>
+                        <th>Phương thức</th>
+                        <th>Trạng thái</th>
+                    </tr>
+                </thead>
+
+                <tbody id="attendance-history">
+                    <tr>
+                        <td colspan="6">
+                            Đang tải dữ liệu...
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+    </div>
+
+</section>
+<?php
+if (in_array(currentRole(), ['admin', 'shift_manager'], true)) {
+    require __DIR__ . '/attendance-management.php';
+}
+?>

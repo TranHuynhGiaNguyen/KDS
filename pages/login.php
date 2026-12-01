@@ -1,4 +1,12 @@
-
+<?php
+$showDemoAccounts =
+  getenv('SMARTDINE_DEMO_LOGIN') === '1' &&
+  in_array(
+    $_SERVER['REMOTE_ADDR'] ?? '',
+    ['127.0.0.1', '::1'],
+    true
+  );
+?>
 <div class="login-page-wrapper">
   <div class="login-card-container">
 
@@ -52,67 +60,77 @@
     <?php endif; ?>
 
     <!-- TÀI KHOẢN MẪU -->
-    <div class="login-roles-guide">
+    <?php if ($showDemoAccounts): ?>
+      <div class="login-roles-guide">
 
-      <div class="roles-guide-header">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="16" x2="12" y2="12"></line>
-          <line x1="12" y1="8" x2="12.01" y2="8"></line>
-        </svg>
-        <span>Chọn nhanh tài khoản mẫu theo vai trò:</span>
+        <div class="roles-guide-header">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10"></circle>
+            <line x1="12" y1="16" x2="12" y2="12"></line>
+            <line x1="12" y1="8" x2="12.01" y2="8"></line>
+          </svg>
+          <span>Chọn nhanh tài khoản mẫu theo vai trò:</span>
+        </div>
+
+        <div class="roles-preset-grid">
+
+          <button type="button" class="role-preset-btn"
+            data-user="admin" data-pass="admin123"
+            title="Tài khoản Quản lý toàn quyền">
+            <span class="preset-role-badge role-admin">Admin</span>
+            <span class="preset-name">Quản trị viên</span>
+            <small class="preset-cred">admin / admin123</small>
+          </button>
+
+          <button type="button" class="role-preset-btn"
+            data-user="shift_manager" data-pass="shift123"
+            title="Tài khoản Quản lý ca">
+            <span class="preset-role-badge role-shift-manager">Quản lý ca</span>
+            <span class="preset-name">Quản lý ca</span>
+            <small class="preset-cred">shift_manager / shift123</small>
+          </button>
+
+          <button type="button" class="role-preset-btn"
+            data-user="staff" data-pass="staff123"
+            title="Tài khoản Nhân viên phục vụ bàn">
+            <span class="preset-role-badge role-staff">Staff</span>
+            <span class="preset-name">Phục vụ</span>
+            <small class="preset-cred">staff / staff123</small>
+          </button>
+
+          <button type="button" class="role-preset-btn"
+            data-user="kitchen" data-pass="kitchen123"
+            title="Tài khoản Nhân viên bếp KDS">
+            <span class="preset-role-badge role-kitchen">Kitchen</span>
+            <span class="preset-name">Đầu bếp</span>
+            <small class="preset-cred">kitchen / kitchen123</small>
+          </button>
+
+          <button type="button" class="role-preset-btn"
+            data-user="1" data-pass="1"
+            title="Tài khoản test nhanh">
+            <span class="preset-role-badge role-demo">Test</span>
+            <span class="preset-name">Demo nhanh</span>
+            <small class="preset-cred">1 / 1</small>
+          </button>
+
+        </div>
       </div>
 
-      <div class="roles-preset-grid">
-
-        <button type="button" class="role-preset-btn active"
-          data-user="admin" data-pass="admin123"
-          title="Tài khoản Quản lý toàn quyền">
-          <span class="preset-role-badge role-admin">Admin</span>
-          <span class="preset-name">Quản trị viên</span>
-          <small class="preset-cred">admin / admin123</small>
-        </button>
-
-        <button type="button" class="role-preset-btn"
-          data-user="shift_manager" data-pass="shift123"
-          title="Tài khoản Quản lý ca">
-          <span class="preset-role-badge role-shift-manager">Quản lý ca</span>
-          <span class="preset-name">Quản lý ca</span>
-          <small class="preset-cred">shift_manager / shift123</small>
-        </button>
-
-        <button type="button" class="role-preset-btn"
-          data-user="staff" data-pass="staff123"
-          title="Tài khoản Nhân viên phục vụ bàn">
-          <span class="preset-role-badge role-staff">Staff</span>
-          <span class="preset-name">Phục vụ</span>
-          <small class="preset-cred">staff / staff123</small>
-        </button>
-
-        <button type="button" class="role-preset-btn"
-          data-user="kitchen" data-pass="kitchen123"
-          title="Tài khoản Nhân viên bếp KDS">
-          <span class="preset-role-badge role-kitchen">Kitchen</span>
-          <span class="preset-name">Đầu bếp</span>
-          <small class="preset-cred">kitchen / kitchen123</small>
-        </button>
-
-        <button type="button" class="role-preset-btn"
-          data-user="1" data-pass="1"
-          title="Tài khoản test nhanh">
-          <span class="preset-role-badge role-demo">Test</span>
-          <span class="preset-name">Demo nhanh</span>
-          <small class="preset-cred">1 / 1</small>
-        </button>
-
-      </div>
-    </div>
+    <?php endif; ?>
 
     <!-- FORM ĐĂNG NHẬP -->
     <form method="POST"
       action="index.php?page=login"
       class="login-form"
       id="login-form">
+      <input type="hidden"
+        name="csrf_token"
+        value="<?= htmlspecialchars(
+                  $_SESSION['csrf_token'] ?? '',
+                  ENT_QUOTES,
+                  'UTF-8'
+                ) ?>">
 
       <div class="login-form-group">
         <label for="username">Tên đăng nhập</label>
@@ -129,7 +147,7 @@
             type="text"
             id="username"
             name="username"
-            value="<?= htmlspecialchars($_POST['username'] ?? 'admin', ENT_QUOTES, 'UTF-8') ?>"
+            value="<?= htmlspecialchars(is_string($_POST['username'] ?? null) ? $_POST['username'] : '', ENT_QUOTES, 'UTF-8') ?>"
             placeholder="Nhập tên đăng nhập"
             required
             autofocus
@@ -152,7 +170,6 @@
             type="password"
             id="password"
             name="password"
-            value="admin123"
             placeholder="Nhập mật khẩu"
             required
             autocomplete="current-password">
@@ -178,7 +195,7 @@
         </label>
 
         <span class="role-hint" id="login-role-hint">
-          Vai trò: <strong>Quản trị viên (Toàn quyền)</strong>
+          Vai trò: <strong>Theo tài khoản đăng nhập</strong>
         </span>
       </div>
 
@@ -207,65 +224,50 @@
 </div>
 
 <script>
-document.addEventListener('DOMContentLoaded', function () {
+  document.addEventListener('DOMContentLoaded', function() {
 
     const userInp = document.getElementById('username');
     const passInp = document.getElementById('password');
     const roleHint = document.getElementById('login-role-hint');
     const presetBtns = document.querySelectorAll('.role-preset-btn');
-    const togglePw = document.getElementById('btn-toggle-pw');
 
     const roleDescMap = {
-        admin: 'Vai trò: <strong>Quản trị viên (Toàn quyền quản lý & báo cáo)</strong>',
-        staff: 'Vai trò: <strong>Nhân viên phục vụ (Sơ đồ bàn & Đơn hàng)</strong>',
-        kitchen: 'Vai trò: <strong>Đầu bếp (Màn hình bếp KDS)</strong>',
-        '1': 'Vai trò: <strong>Nhân viên Demo #1</strong>'
+      admin: 'Vai trò: <strong>Quản trị viên (Toàn quyền quản lý & báo cáo)</strong>',
+      shift_manager: 'Vai trò: <strong>Quản lý ca (Điều phối vận hành)</strong>',
+      staff: 'Vai trò: <strong>Nhân viên phục vụ (Sơ đồ bàn & Đơn hàng)</strong>',
+      kitchen: 'Vai trò: <strong>Đầu bếp (Màn hình bếp KDS)</strong>',
+      '1': 'Vai trò: <strong>Nhân viên Demo #1</strong>'
     };
 
     // Chọn nhanh tài khoản
-    presetBtns.forEach(function (btn) {
+    presetBtns.forEach(function(btn) {
 
-        btn.addEventListener('click', function () {
+      btn.addEventListener('click', function() {
 
-            presetBtns.forEach(function (item) {
-                item.classList.remove('active');
-            });
-
-            this.classList.add('active');
-
-            const username = this.getAttribute('data-user');
-            const password = this.getAttribute('data-pass');
-
-            if (userInp) {
-                userInp.value = username;
-            }
-
-            if (passInp) {
-                passInp.value = password;
-            }
-
-            if (roleHint && roleDescMap[username]) {
-                roleHint.innerHTML = roleDescMap[username];
-            }
-
+        presetBtns.forEach(function(item) {
+          item.classList.remove('active');
         });
+
+        this.classList.add('active');
+
+        const username = this.getAttribute('data-user');
+        const password = this.getAttribute('data-pass');
+
+        if (userInp) {
+          userInp.value = username;
+        }
+
+        if (passInp) {
+          passInp.value = password;
+        }
+
+        if (roleHint && roleDescMap[username]) {
+          roleHint.innerHTML = roleDescMap[username];
+        }
+
+      });
 
     });
 
-    // Ẩn / hiện mật khẩu
-    if (togglePw && passInp) {
-
-        togglePw.addEventListener('click', function () {
-
-            if (passInp.type === 'password') {
-                passInp.type = 'text';
-            } else {
-                passInp.type = 'password';
-            }
-
-        });
-
-    }
-
-});
+  });
 </script>
