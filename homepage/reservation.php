@@ -532,7 +532,10 @@ $minDate = date('Y-m-d');
         body {
             margin: 0;
             font-family: Arial, sans-serif;
-            background: #fff7ef;
+            background:
+                radial-gradient(circle at 10% 10%, rgba(244,123,8,.10), transparent 28%),
+                radial-gradient(circle at 90% 20%, rgba(244,123,8,.07), transparent 25%),
+                linear-gradient(180deg, #fff8f1 0%, #f7f4f0 52%, #fff8f1 100%);
             color: #181c26;
         }
 
@@ -625,8 +628,8 @@ $minDate = date('Y-m-d');
 
         /* NỘI DUNG */
         .reservation-container {
-            width: min(850px, calc(100% - 30px));
-            margin: 55px auto 70px;
+            width: min(1050px, calc(100% - 30px));
+            margin: 48px auto 70px;
         }
 
         .reservation-intro {
@@ -654,10 +657,53 @@ $minDate = date('Y-m-d');
         }
 
         .reservation-card {
-            background: #fff;
-            padding: 34px;
-            border-radius: 18px;
-            box-shadow: 0 12px 40px rgba(24, 28, 38, .08);
+            background: rgba(255,255,255,.94);
+            padding: 38px;
+            border: 1px solid rgba(244,123,8,.12);
+            border-radius: 24px;
+            box-shadow:
+                0 24px 70px rgba(50, 35, 20, .10),
+                0 4px 18px rgba(50, 35, 20, .05);
+            backdrop-filter: blur(8px);
+        }
+
+        .reservation-guide {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 16px 18px;
+            margin-bottom: 28px;
+            border: 1px solid #f3dfca;
+            border-radius: 15px;
+            background: #fff8ef;
+        }
+
+        .guide-icon {
+            width: 44px;
+            height: 44px;
+            flex: 0 0 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 13px;
+            background: #f47b08;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 900;
+        }
+
+        .reservation-guide strong {
+            display: block;
+            margin-bottom: 4px;
+            color: #292d35;
+            font-size: 15px;
+        }
+
+        .reservation-guide p {
+            margin: 0;
+            color: #6f746f;
+            font-size: 13px;
+            line-height: 1.6;
         }
 
         .form-section-title {
@@ -691,19 +737,22 @@ $minDate = date('Y-m-d');
         .field select,
         .field textarea {
             width: 100%;
-            padding: 13px 14px;
-            border: 1px solid #dfe3e8;
-            border-radius: 9px;
+            padding: 14px 15px;
+            border: 1px solid #e2e5e8;
+            border-radius: 11px;
             font: inherit;
             background: #fff;
             color: #181c26;
+            transition: border-color .2s, box-shadow .2s, background .2s;
         }
 
         .field input:focus,
         .field select:focus,
         .field textarea:focus {
-            outline: 2px solid rgba(244, 123, 8, .18);
+            outline: none;
             border-color: #f47b08;
+            background: #fffdfa;
+            box-shadow: 0 0 0 4px rgba(244, 123, 8, .10);
         }
 
         .field textarea {
@@ -889,19 +938,122 @@ $minDate = date('Y-m-d');
         }
 
         .alert.success {
-            background: #edf9f0;
-            color: #176b35;
+            width: 100%;
+            box-sizing: border-box;
+            margin: 0 0 30px;
+            padding: 0;
+            border: 1px solid #f2d2a9;
+            border-radius: 20px;
+            overflow: hidden;
+            background: #fff8ef;
+            color: #6f451d;
+            box-shadow: 0 12px 32px rgba(244, 123, 8, .10);
+        }
+
+        .success-top {
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 14px;
+            min-height: 78px;
+            padding: 18px 24px;
+            box-sizing: border-box;
+            background: linear-gradient(135deg, #fff0dc 0%, #fff8ef 100%);
+            border-bottom: 1px solid #f3dfc2;
+        }
+
+        .success-icon {
+            width: 44px;
+            height: 44px;
+            flex: 0 0 44px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: #f47b08;
+            color: #fff;
+            font-size: 25px;
+            font-weight: 900;
+            line-height: 1;
+            box-shadow: 0 6px 16px rgba(244, 123, 8, .25);
+        }
+
+        .success-title {
+            margin: 0;
+            color: #9a4f00;
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 1.55;
+        }
+
+        .success-content {
+            padding: 24px 26px 25px;
+            text-align: center;
+        }
+
+        .success-label {
+            display: block;
+            margin: 0 0 9px;
+            color: #7b6a59;
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: .2px;
         }
 
         .booking-code {
-            display: inline-block;
-            margin: 8px 0;
-            padding: 8px 13px;
-            background: #fff;
-            border: 1px dashed #20a464;
-            border-radius: 7px;
-            font-size: 20px;
-            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100%;
+            min-height: 58px;
+            box-sizing: border-box;
+            padding: 12px 18px;
+            border: 2px dashed #f47b08;
+            border-radius: 12px;
+            background: #fffdf9;
+            color: #9a4f00;
+            font-size: 25px;
+            font-weight: 900;
+            letter-spacing: 2px;
+            line-height: 1;
+            box-shadow: 0 5px 16px rgba(244, 123, 8, .08);
+        }
+
+        .success-note {
+            max-width: 680px;
+            margin: 15px auto 0;
+            color: #6f6258;
+            font-size: 13px;
+            line-height: 1.75;
+        }
+
+        .success-link {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-width: 175px;
+            min-height: 44px;
+            box-sizing: border-box;
+            margin-top: 16px;
+            padding: 11px 20px;
+            border-radius: 10px;
+            background: #f47b08;
+            color: #fff !important;
+            font-size: 14px;
+            font-weight: 800;
+            line-height: 1;
+            text-decoration: none;
+            box-shadow: 0 7px 18px rgba(244, 123, 8, .25);
+            transition: transform .18s ease, background .18s ease, box-shadow .18s ease;
+        }
+
+        .success-link:hover {
+            background: #d96800;
+            color: #fff !important;
+            text-decoration: none;
+            transform: translateY(-1px);
+            box-shadow: 0 10px 22px rgba(244, 123, 8, .32);
         }
 
         /* FOOTER */
@@ -928,6 +1080,86 @@ $minDate = date('Y-m-d');
         }
 
         @media (max-width: 700px) {
+            .success-top {
+                min-height: auto;
+                padding: 15px 16px;
+            }
+
+            .success-content {
+                padding: 20px 16px 22px;
+            }
+
+            .success-icon {
+                width: 39px;
+                height: 39px;
+                flex-basis: 39px;
+                font-size: 22px;
+            }
+
+            .success-title {
+                font-size: 14px;
+            }
+
+            .booking-code {
+                min-height: 52px;
+                font-size: 21px;
+            }
+
+            .success-link {
+                width: 100%;
+                max-width: 250px;
+            }
+
+
+            .alert.success {
+                border-radius: 16px;
+            }
+
+            .success-top {
+                padding: 16px;
+            }
+
+            .success-content {
+                padding: 18px 16px 20px;
+            }
+
+            .success-icon {
+                width: 38px;
+                height: 38px;
+                flex-basis: 38px;
+                font-size: 21px;
+            }
+
+            .success-title {
+                font-size: 14px;
+            }
+
+            .booking-code {
+                min-height: 52px;
+                font-size: 21px;
+            }
+
+
+            .reservation-card {
+                padding: 23px 17px;
+                border-radius: 18px;
+            }
+
+            .reservation-guide {
+                align-items: flex-start;
+            }
+
+            .alert.success {
+                grid-template-columns: 40px 1fr;
+                padding: 16px;
+            }
+
+            .alert.success::before {
+                width: 40px;
+                height: 40px;
+                font-size: 21px;
+            }
+
             .standalone-header {
                 padding: 13px 15px;
                 gap: 12px;
@@ -1037,20 +1269,31 @@ $minDate = date('Y-m-d');
 
         <?php if ($success): ?>
             <div class="alert success">
-                <strong><?= h($success) ?></strong>
-                <br>
-                Mã đặt bàn của bạn:
-                <br>
-                <span class="booking-code">
-                    <?= h($bookingCode) ?>
-                </span>
-                <br>
-                Vui lòng lưu lại mã đặt bàn để tiện tra cứu.
-                Nhà hàng sẽ liên hệ với bạn để xác nhận.
-                <br>
-                <a href="booking-history.php" class="booking-lookup-link">
-                    Tra cứu đặt bàn
-                </a>
+                <div class="success-top">
+                    <div class="success-icon">✓</div>
+                    <p class="success-title">
+                        <?= h($success) ?>
+                    </p>
+                </div>
+
+                <div class="success-content">
+                    <?php if ($bookingCode): ?>
+                        <span class="success-label">Mã đặt bàn của bạn</span>
+
+                        <div class="booking-code">
+                            <?= h($bookingCode) ?>
+                        </div>
+
+                        <p class="success-note">
+                            Vui lòng lưu lại mã đặt bàn để tiện tra cứu.
+                            Nhà hàng sẽ liên hệ với bạn để xác nhận yêu cầu.
+                        </p>
+
+                        <a href="booking-history.php" class="success-link">
+                            → Tra cứu đặt bàn
+                        </a>
+                    <?php endif; ?>
+                </div>
             </div>
         <?php endif; ?>
 
