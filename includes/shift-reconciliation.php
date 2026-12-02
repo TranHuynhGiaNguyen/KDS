@@ -102,12 +102,32 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
     $endSql = $date . ' 23:59:59';
     $prevDate = date('Y-m-d', strtotime($date . ' -1 day'));
 
-    // 1. Danh mục món ăn KDS kèm quầy bếp & tên danh mục thực đơn
+    // 0. Kiểm tra cột dishes.product_id & nạp danh mục gói Buffet để loại trừ Vé Buffet
+    $hasDishProductCol = function_exists('ensureDishWarehouseLinkSchema')
+        ? ensureDishWarehouseLinkSchema($pdo)
+        : ($pdo->query("SHOW COLUMNS FROM `dishes` LIKE 'product_id'")->fetchColumn() !== false);
+
+    $buffetPackageNames = [];
+    try {
+        if ($pdo->query("SHOW TABLES LIKE 'buffet_packages'")->fetchColumn() !== false) {
+            foreach ($pdo->query('SELECT `name` FROM `buffet_packages`')->fetchAll(PDO::FETCH_COLUMN) as $bpName) {
+                $bpKey = normalizeReconcileKey((string) $bpName);
+                if ($bpKey !== '') {
+                    $buffetPackageNames[$bpKey] = true;
+                }
+            }
+        }
+    } catch (PDOException $e) {
+        $buffetPackageNames = [];
+    }
+
+    // 1. Danh mục món ăn KDS kèm quầy bếp, liên kết product_id & tên danh mục thực đơn
     $dishCatalog = [];
-    $dishSql = 'SELECT d.`name`, d.`station`, d.`status`, COALESCE(c.`name`, \'\') AS `category_name`
+    $dishProductSelect = $hasDishProductCol ? 'COALESCE(d.`product_id`, 0) AS `product_id`' : '0 AS `product_id`';
+    $dishSql = "SELECT d.`name`, d.`station`, d.`status`, {$dishProductSelect}, COALESCE(c.`name`, '') AS `category_name`
                 FROM `dishes` d
                 LEFT JOIN `categories` c ON c.`id` = d.`category_id`
-                ORDER BY d.`id` ASC';
+                ORDER BY d.`id` ASC";
     foreach ($pdo->query($dishSql)->fetchAll(PDO::FETCH_ASSOC) as $dRow) {
         $key = normalizeReconcileKey((string) ($dRow['name'] ?? ''));
         if ($key !== '' && !isset($dishCatalog[$key])) {
@@ -115,11 +135,12 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
                 'name'          => trim((string) $dRow['name']),
                 'station'       => (string) ($dRow['station'] ?? ''),
                 'category_name' => trim((string) ($dRow['category_name'] ?? '')),
+                'product_id'    => (int) ($dRow['product_id'] ?? 0),
             ];
         }
     }
 
-    // 2. CHỈ lấy các món thực sự đã bán / thực xuất trong ngày (kds_actual_qty > 0, loại trừ cancelled)
+    // 2. CHỈ lấy các món thực sự đã bán / thực xuất trong ngày (kds_actual_qty > 0, loại trừ cancelled và Vé Buffet)
     $kdsStmt = $pdo->prepare("
         SELECT
             MAX(TRIM(oi.`item_name`)) AS `item_name`,
@@ -134,6 +155,8 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
             GROUP BY inv.`order_id`
         ) p_paid ON p_paid.`order_id` = o.`id`
         WHERE oi.`status` <> 'cancelled'
+          AND COALESCE(oi.`note`, '') NOT LIKE 'Vé Buffet%'
+          AND LOWER(TRIM(oi.`item_name`)) NOT LIKE 'vé buffet%'
           AND (
               (oi.`status` IN ('done', 'served') AND COALESCE(oi.`done_at`, oi.`sent_at`, oi.`created_at`) BETWEEN :item_start AND :item_end)
               OR COALESCE(p_paid.`is_paid`, 0) = 1
@@ -148,11 +171,47 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
         ':item_end'   => $endSql,
     ]);
 
+    $excludedTicketQty = 0;
+    try {
+        $ticketStmt = $pdo->prepare("
+            SELECT COALESCE(SUM(oi.`qty`), 0) AS `ticket_qty`
+            FROM `order_items` oi
+            JOIN `orders` o ON o.`id` = oi.`order_id`
+            LEFT JOIN (
+                SELECT inv.`order_id`, 1 AS `is_paid`
+                FROM `invoices` inv
+                JOIN `payments` p ON p.`invoice_id` = inv.`id`
+                WHERE p.`paid_at` BETWEEN :paid_start AND :paid_end
+                GROUP BY inv.`order_id`
+            ) p_paid ON p_paid.`order_id` = o.`id`
+            WHERE oi.`status` <> 'cancelled'
+              AND (COALESCE(oi.`note`, '') LIKE 'Vé Buffet%' OR LOWER(TRIM(oi.`item_name`)) LIKE 'vé buffet%')
+              AND (
+                  (oi.`status` IN ('done', 'served') AND COALESCE(oi.`done_at`, oi.`sent_at`, oi.`created_at`) BETWEEN :item_start AND :item_end)
+                  OR COALESCE(p_paid.`is_paid`, 0) = 1
+              )
+        ");
+        $ticketStmt->execute([
+            ':paid_start' => $startSql,
+            ':paid_end'   => $endSql,
+            ':item_start' => $startSql,
+            ':item_end'   => $endSql,
+        ]);
+        $excludedTicketQty = (int) ($ticketStmt->fetchColumn() ?: 0);
+    } catch (PDOException $e) {
+        $excludedTicketQty = 0;
+    }
+
     $kdsMap = [];
     foreach ($kdsStmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
         $key = normalizeReconcileKey((string) ($row['item_name'] ?? ''));
         $qty = (int) ($row['actual_out_qty'] ?? 0);
         if ($key === '' || $qty <= 0) {
+            continue;
+        }
+        // Nếu item trùng tên gói Buffet mà không phải món ăn vật lý trong dishes -> loại khỏi đối soát kho
+        if (isset($buffetPackageNames[$key]) && !isset($dishCatalog[$key])) {
+            $excludedTicketQty += $qty;
             continue;
         }
         if (!isset($kdsMap[$key])) {
@@ -164,13 +223,15 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
         $kdsMap[$key]['actual_out_qty'] += $qty;
     }
 
-    // 3. Món còn đang chờ trên bàn mở trong ngày (cảnh báo trước khi chốt ca)
+    // 3. Món còn đang chờ trên bàn mở trong ngày (cảnh báo trước khi chốt ca, loại trừ Vé Buffet)
     $pendingStmt = $pdo->prepare("
         SELECT MAX(TRIM(oi.`item_name`)) AS `item_name`, SUM(oi.`qty`) AS `pending_qty`
         FROM `order_items` oi
         JOIN `orders` o ON o.`id` = oi.`order_id`
         WHERE o.`status` = 'open'
           AND oi.`status` IN ('unsent', 'pending', 'cooking')
+          AND COALESCE(oi.`note`, '') NOT LIKE 'Vé Buffet%'
+          AND LOWER(TRIM(oi.`item_name`)) NOT LIKE 'vé buffet%'
           AND oi.`created_at` BETWEEN :p_start AND :p_end
         GROUP BY LOWER(TRIM(oi.`item_name`))
     ");
@@ -180,7 +241,7 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
     foreach ($pendingStmt->fetchAll(PDO::FETCH_ASSOC) as $pRow) {
         $key = normalizeReconcileKey((string) ($pRow['item_name'] ?? ''));
         $qty = (int) ($pRow['pending_qty'] ?? 0);
-        if ($key !== '' && $qty > 0) {
+        if ($key !== '' && $qty > 0 && !(isset($buffetPackageNames[$key]) && !isset($dishCatalog[$key]))) {
             $pendingMap[$key] = ($pendingMap[$key] ?? 0) + $qty;
             $totalPendingOpenQty += $qty;
         }
@@ -189,6 +250,7 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
     // 4. Dữ liệu Tồn theo ngày trong Kho (chỉ ghép nối cho các món đã bán trong ngày)
     $warehouseReady = false;
     $productCatalog = [];
+    $productById = [];
     $warehouseProductCount = 0;
     $closedSnapshotCount = 0;
 
@@ -237,9 +299,6 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
             foreach ($prodRows as $pr) {
                 $pid = (int) $pr['id'];
                 $key = normalizeReconcileKey((string) ($pr['name'] ?? ''));
-                if ($key === '') {
-                    continue;
-                }
 
                 $tx = $txByProd[$pid] ?? ['day_in' => 0, 'day_out' => 0, 'net_after' => 0];
                 $currentQty = (int) ($pr['quantity'] ?? 0);
@@ -260,19 +319,26 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
                 $closingQty = $snap !== null ? (int) $snap['closing_qty'] : $bookClosing;
                 $isClosed = ($snap !== null);
 
+                $prodEntry = [
+                    'id'          => $pid,
+                    'name'        => trim((string) $pr['name']),
+                    'sku'         => (string) ($pr['sku'] ?? ''),
+                    'opening_qty' => $openingQty,
+                    'in_qty'      => $inQty,
+                    'other_out'   => $otherOutQty,
+                    'available'   => $availableQty,
+                    'closing_qty' => $closingQty,
+                    'is_closed'   => $isClosed,
+                    'note'        => (string) ($snap['note'] ?? ''),
+                ];
+                $productById[$pid] = $prodEntry;
+
+                if ($key === '') {
+                    continue;
+                }
+
                 if (!isset($productCatalog[$key])) {
-                    $productCatalog[$key] = [
-                        'id'          => $pid,
-                        'name'        => trim((string) $pr['name']),
-                        'sku'         => (string) ($pr['sku'] ?? ''),
-                        'opening_qty' => $openingQty,
-                        'in_qty'      => $inQty,
-                        'other_out'   => $otherOutQty,
-                        'available'   => $availableQty,
-                        'closing_qty' => $closingQty,
-                        'is_closed'   => $isClosed,
-                        'note'        => (string) ($snap['note'] ?? ''),
-                    ];
+                    $productCatalog[$key] = $prodEntry;
                 } else {
                     $productCatalog[$key]['opening_qty'] += $openingQty;
                     $productCatalog[$key]['in_qty'] += $inQty;
@@ -299,14 +365,31 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
     $mismatchCount = 0;
     $unmappedCount = 0;
 
+    $resolvedProducts = [];
+    $productKdsTotals = [];
     foreach ($kdsMap as $key => $kds) {
-        $prod = $productCatalog[$key] ?? null;
+        $dish = $dishCatalog[$key] ?? null;
+        $linkedPid = (int) ($dish['product_id'] ?? 0);
+        $prod = ($linkedPid > 0 && isset($productById[$linkedPid]))
+            ? $productById[$linkedPid]
+            : ($productCatalog[$key] ?? null);
+        $resolvedProducts[$key] = $prod;
+        if ($prod !== null) {
+            $pid = (int) $prod['id'];
+            $productKdsTotals[$pid] = ($productKdsTotals[$pid] ?? 0) + (int) $kds['actual_out_qty'];
+        }
+    }
+    $countedWarehouseIds = [];
+
+    foreach ($kdsMap as $key => $kds) {
+        $prod = $resolvedProducts[$key];
         $dish = $dishCatalog[$key] ?? null;
 
         $displayName = $kds['item_name'];
         $kdsActualQty = (int) $kds['actual_out_qty'];
         $pendingOpenQty = (int) ($pendingMap[$key] ?? 0);
         $hasProduct = ($prod !== null);
+        $prodId = $hasProduct ? (int) $prod['id'] : 0;
 
         $groupInfo = resolveDishCategoryGroup($dish['station'] ?? '', $dish['category_name'] ?? '');
         $groupKey = $groupInfo['key'];
@@ -318,9 +401,12 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
         $closingQty = $hasProduct ? (int) $prod['closing_qty'] : null;
         $isClosed = $hasProduct ? (bool) $prod['is_closed'] : false;
         $consumedQty = ($hasProduct && $isClosed) ? ($availableQty - $closingQty) : null;
-        $expectedClosing = $hasProduct ? ($availableQty - $kdsActualQty) : null;
+        $compareKdsQty = ($hasProduct && isset($productKdsTotals[$prodId])) ? (int) $productKdsTotals[$prodId] : $kdsActualQty;
+        $expectedClosing = $hasProduct ? ($availableQty - $compareKdsQty) : null;
 
-        if ($hasProduct) {
+        $isFirstOccurrenceOfProd = ($hasProduct && !isset($countedWarehouseIds[$prodId]));
+        if ($isFirstOccurrenceOfProd) {
+            $countedWarehouseIds[$prodId] = true;
             $trackedInWarehouseCount++;
             $totalWarehouseAvailable += $availableQty;
             $totalWarehouseClosing += $closingQty;
@@ -332,8 +418,10 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
             $badgeClass = 'neutral';
             $unmappedCount++;
         } elseif ($isClosed) {
-            $closedSnapshotCount++;
-            if ($consumedQty === $kdsActualQty) {
+            if ($isFirstOccurrenceOfProd) {
+                $closedSnapshotCount++;
+            }
+            if ($consumedQty === $compareKdsQty) {
                 $status = 'matched';
                 $statusLabel = 'Đã chốt tồn · Khớp bán KDS';
                 $badgeClass = 'positive';
@@ -428,6 +516,7 @@ function getShiftReconciliationReport(PDO $pdo, string $date): array
         'closed_snapshot_count'         => $closedSnapshotCount,
         'total_kds_actual_qty'          => $totalKdsActual,
         'total_kds_pending_open_qty'    => $totalPendingOpenQty,
+        'excluded_ticket_qty'           => $excludedTicketQty,
         'total_warehouse_available_qty' => $totalWarehouseAvailable,
         'total_warehouse_closing_qty'   => $totalWarehouseClosing,
         'matched_count'                 => $matchedCount,

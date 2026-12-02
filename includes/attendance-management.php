@@ -76,6 +76,13 @@ function attendanceManagerOverview(
                 a.check_out_method,
                 CASE
                     WHEN a.id IS NOT NULL
+                     AND DATE(a.check_in_at) < CURDATE()
+                     AND TIMESTAMPDIFF(HOUR, a.check_in_at, NOW()) >= " . ATTENDANCE_STALE_OPEN_HOURS . "
+                    THEN 1
+                    ELSE 0
+                END AS is_stale_open,
+                CASE
+                    WHEN a.id IS NOT NULL
                     THEN 'working'
                     WHEN EXISTS (
                         SELECT 1
@@ -97,20 +104,58 @@ function attendanceManagerOverview(
 
     $employees = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
+    $missedStmt = $pdo->query(
+        "SELECT a.id,
+                a.user_id,
+                u.employee_code,
+                u.fullname,
+                u.role,
+                a.check_in_at,
+                a.check_out_at,
+                a.check_in_method,
+                a.check_out_method,
+                CASE
+                    WHEN a.check_out_at IS NULL THEN 'stale_open'
+                    ELSE 'auto_missed'
+                END AS missed_state
+         FROM employee_attendance a
+         INNER JOIN users u ON u.id = a.user_id
+         WHERE u.status = 'active'
+           AND (
+               a.check_out_method = 'auto_missed'
+               OR (
+                   a.check_out_at IS NULL
+                   AND DATE(a.check_in_at) < CURDATE()
+                   AND TIMESTAMPDIFF(HOUR, a.check_in_at, NOW()) >= " . ATTENDANCE_STALE_OPEN_HOURS . "
+               )
+           )
+           AND a.check_in_at >= CURDATE() - INTERVAL 30 DAY
+         ORDER BY a.check_in_at DESC, a.id DESC"
+    );
+    $missedShifts = $missedStmt->fetchAll(PDO::FETCH_ASSOC);
+
     $summary = [
         'total' => count($employees),
         'working' => 0,
         'completed' => 0,
-        'not_started' => 0
+        'not_started' => 0,
+        'stale_open' => 0,
+        'missed_shifts' => count($missedShifts),
     ];
 
-    foreach ($employees as $employee) {
+    foreach ($employees as &$employee) {
+        $employee['is_stale_open'] = ((int) ($employee['is_stale_open'] ?? 0)) === 1;
         $summary[$employee['attendance_status']]++;
+        if ($employee['is_stale_open']) {
+            $summary['stale_open']++;
+        }
     }
+    unset($employee);
 
     return [
         'summary' => $summary,
-        'employees' => $employees
+        'employees' => $employees,
+        'missed_shifts' => $missedShifts,
     ];
 }
 
@@ -497,7 +542,7 @@ function attendanceManagerAdjust(
              SET check_in_at = ?,
                  check_out_at = ?,
                  check_out_method = CASE
-                     WHEN check_out_at IS NULL THEN 'manager_adjust'
+                     WHEN check_out_at IS NULL OR check_out_method = 'auto_missed' THEN 'manager_adjust'
                      ELSE check_out_method
                  END
              WHERE id = ?"

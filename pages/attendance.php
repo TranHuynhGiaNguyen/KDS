@@ -18,24 +18,42 @@ $attendanceIdentityStmt->execute([
 ]);
 $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 
-?>
-<?php if (in_array(currentRole(), ['admin', 'shift_manager'], true)): ?>
-    <nav class="am-tabs" aria-label="Chức năng chấm công">
-        <button type="button"
-            id="am-tab-personal"
-            class="am-btn am-active"
-            aria-pressed="true">
-            Chấm công cá nhân
-        </button>
+require_once __DIR__ . '/../includes/attendance-schedule.php';
+$todayScheduledShifts = [];
+try {
+    $todayScheduledShifts = scheduleGetUserShiftsForDate(
+        getDbConnection(),
+        (int) ($_SESSION['user_id'] ?? 0)
+    );
+} catch (Throwable $e) {
+    $todayScheduledShifts = [];
+}
 
+?>
+<nav class="am-tabs" aria-label="Chức năng chấm công">
+    <button type="button"
+        id="am-tab-personal"
+        class="am-btn am-active"
+        aria-pressed="true">
+        Chấm công cá nhân
+    </button>
+
+    <button type="button"
+        id="am-tab-schedule"
+        class="am-btn"
+        aria-pressed="false">
+        Lịch làm việc
+    </button>
+
+    <?php if (in_array(currentRole(), ['admin', 'shift_manager'], true)): ?>
         <button type="button"
             id="am-tab-management"
             class="am-btn"
             aria-pressed="false">
             Quản lý chấm công
         </button>
-    </nav>
-<?php endif; ?>
+    <?php endif; ?>
+</nav>
 <section class="attendance-page"
     id="attendance-page"
     data-api="api/attendance.php"
@@ -69,6 +87,24 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 
                 <p>Mã NV: <?= htmlspecialchars($attendanceIdentity['employee_code'] ?? '—', ENT_QUOTES, 'UTF-8') ?> · Chấm công QR cá nhân</p>
             </div>
+        </div>
+
+        <div class="attendance-today-schedule">
+            <div class="attendance-today-schedule-info">
+                <strong>Lịch làm hôm nay:</strong>
+                <?php if ($todayScheduledShifts === []): ?>
+                    <span>Chưa có ca phân công hôm nay</span>
+                <?php else: ?>
+                    <?php foreach ($todayScheduledShifts as $ts): ?>
+                        <span class="attendance-today-shift-pill">
+                            <?= htmlspecialchars($ts['time_range'] . ($ts['position_label'] !== '' ? ' · ' . $ts['position_label'] : ''), ENT_QUOTES, 'UTF-8') ?>
+                        </span>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+            <button type="button" id="attendance-open-schedule" class="attendance-open-schedule-btn">
+                Xem lịch làm việc (Ngày / Tuần) →
+            </button>
         </div>
 
         <div class="attendance-clock-panel">
@@ -209,6 +245,7 @@ $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 
 </section>
 <?php
+require __DIR__ . '/attendance-schedule.php';
 if (in_array(currentRole(), ['admin', 'shift_manager'], true)) {
     require __DIR__ . '/attendance-management.php';
 }

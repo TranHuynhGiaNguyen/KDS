@@ -12,6 +12,9 @@ require_once __DIR__ . '/attendance-qr.php';
 
 class AttendanceException extends RuntimeException {}
 
+/** Số giờ tối thiểu để coi ca qua ngày là quên chấm công ra ca (tránh khóa nhân viên hôm sau). */
+const ATTENDANCE_STALE_OPEN_HOURS = 14;
+
 /**
  * Lấy kết nối database chung.
  */
@@ -101,6 +104,68 @@ function attendanceGetOpenShift(
 }
 
 /**
+ * Kiểm tra ca đang mở có phải ca quên ra ca từ ngày trước hay không
+ * (ngày vào ca < hôm nay và đã trôi >= ngưỡng giờ tối thiểu).
+ */
+function attendanceIsShiftStale(
+    PDO $pdo,
+    array $shift,
+    int $thresholdHours = ATTENDANCE_STALE_OPEN_HOURS
+): bool {
+    $checkInAt = trim((string) ($shift['check_in_at'] ?? ''));
+    if ($checkInAt === '' || !empty($shift['check_out_at'])) {
+        return false;
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT (DATE(?) < CURDATE() AND TIMESTAMPDIFF(HOUR, ?, NOW()) >= ?) AS is_stale"
+    );
+    $stmt->execute([$checkInAt, $checkInAt, $thresholdHours]);
+
+    return ((int) $stmt->fetchColumn()) === 1;
+}
+
+/**
+ * Nếu nhân viên quên chấm công ra ca từ ngày hôm trước, tự động đóng ca cũ
+ * với mốc tạm check_out_at = check_in_at (0 giờ) và check_out_method = 'auto_missed'
+ * để giải phóng open_user_id cho ca mới hôm nay và đánh dấu chờ quản lý điều chỉnh.
+ */
+function attendanceAutoCloseStaleShiftInTx(PDO $pdo, int $userId): ?array
+{
+    $stmt = $pdo->prepare(
+        "SELECT id, user_id, check_in_at, check_out_at, check_in_method, check_out_method
+         FROM employee_attendance
+         WHERE open_user_id = ?
+         LIMIT 1
+         FOR UPDATE"
+    );
+    $stmt->execute([$userId]);
+    $openShift = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$openShift || !attendanceIsShiftStale($pdo, $openShift)) {
+        return null;
+    }
+
+    $upd = $pdo->prepare(
+        "UPDATE employee_attendance
+         SET check_out_at = check_in_at,
+             check_out_method = 'auto_missed'
+         WHERE id = ?
+           AND user_id = ?
+           AND check_out_at IS NULL"
+    );
+    $upd->execute([(int) $openShift['id'], $userId]);
+
+    if ($upd->rowCount() !== 1) {
+        return null;
+    }
+
+    $openShift['check_out_at'] = $openShift['check_in_at'];
+    $openShift['check_out_method'] = 'auto_missed';
+    return $openShift;
+}
+
+/**
  * Ghi nhận vào ca bên trong transaction đã khóa tài khoản.
  */
 function attendanceCheckInInTx(
@@ -109,6 +174,9 @@ function attendanceCheckInInTx(
     string $method = 'manual'
 ): array {
     $method = attendanceNormalizeMethod($method);
+
+    // Cho phép vào ca ngày mới nếu ca trước đó đã quên ra ca qua ngày.
+    attendanceAutoCloseStaleShiftInTx($pdo, $userId);
 
     if (attendanceGetOpenShift($pdo, $userId)) {
         throw new AttendanceException(

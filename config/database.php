@@ -1604,14 +1604,72 @@ function toggleCategoryStatus($id) {
  * ==========================================================
  */
 
+function hasWarehouseProductsTable(PDO $pdo): bool {
+    static $cache = [];
+    $dbName = (string) ($pdo->query('SELECT DATABASE()')->fetchColumn() ?: '');
+    $key = $dbName . '#' . spl_object_id($pdo);
+    if (!array_key_exists($key, $cache)) {
+        try {
+            $cache[$key] = ($pdo->query("SHOW TABLES LIKE 'products'")->fetchColumn() !== false);
+        } catch (PDOException $e) {
+            $cache[$key] = false;
+        }
+    }
+    return $cache[$key];
+}
+
+function ensureDishWarehouseLinkSchema(PDO $pdo): bool {
+    static $cache = [];
+    $dbName = (string) ($pdo->query('SELECT DATABASE()')->fetchColumn() ?: '');
+    $key = $dbName . '#' . spl_object_id($pdo);
+    if (!empty($cache[$key])) {
+        return true;
+    }
+
+    try {
+        $hasCol = ($pdo->query("SHOW COLUMNS FROM `dishes` LIKE 'product_id'")->fetchColumn() !== false);
+        if ($hasCol) {
+            $cache[$key] = true;
+            return true;
+        }
+        if ($pdo->inTransaction()) {
+            return false;
+        }
+        $pdo->exec('ALTER TABLE `dishes` ADD COLUMN `product_id` INT NULL DEFAULT NULL AFTER `buffet_package_id`, ADD INDEX `idx_dishes_product_id` (`product_id`)');
+        $cache[$key] = true;
+        return true;
+    } catch (PDOException $e) {
+        error_log('ensureDishWarehouseLinkSchema: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function getAllWarehouseProductsForLink(): array {
+    $pdo = getDbConnection();
+    if (!$pdo || !hasWarehouseProductsTable($pdo)) {
+        return [];
+    }
+    try {
+        return $pdo->query('SELECT `id`, `name`, `sku`, `category`, `quantity` FROM `products` ORDER BY `name` ASC, `id` ASC')->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        return [];
+    }
+}
+
 function getAllDishes($filterCategory = '', $filterStatus = '', $search = '', $filterStation = '', $filterMenuType = '') {
     $pdo = getDbConnection();
     if (!$pdo) return [];
 
-    $sql = "SELECT d.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, c.menu_type AS category_menu_type, bp.name AS buffet_package_name
+    $hasProductLink = ensureDishWarehouseLinkSchema($pdo);
+    $hasProductsTable = $hasProductLink && hasWarehouseProductsTable($pdo);
+    $productSelect = $hasProductsTable ? ', wp.name AS product_name, wp.sku AS product_sku' : '';
+    $productJoin = $hasProductsTable ? 'LEFT JOIN `products` wp ON d.product_id = wp.id' : '';
+
+    $sql = "SELECT d.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, c.menu_type AS category_menu_type, bp.name AS buffet_package_name{$productSelect}
             FROM `dishes` d
             JOIN `categories` c ON d.category_id = c.id
             LEFT JOIN `buffet_packages` bp ON d.buffet_package_id = bp.id
+            {$productJoin}
             WHERE 1=1";
     $params = [];
 
@@ -1664,11 +1722,17 @@ function getDishById($id) {
     $pdo = getDbConnection();
     if (!$pdo) return null;
 
+    $hasProductLink = ensureDishWarehouseLinkSchema($pdo);
+    $hasProductsTable = $hasProductLink && hasWarehouseProductsTable($pdo);
+    $productSelect = $hasProductsTable ? ', wp.name AS product_name, wp.sku AS product_sku' : '';
+    $productJoin = $hasProductsTable ? 'LEFT JOIN `products` wp ON d.product_id = wp.id' : '';
+
     $stmt = $pdo->prepare("
-        SELECT d.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, bp.name AS buffet_package_name
+        SELECT d.*, c.name AS category_name, c.slug AS category_slug, c.icon AS category_icon, bp.name AS buffet_package_name{$productSelect}
         FROM `dishes` d
         JOIN `categories` c ON d.category_id = c.id
         LEFT JOIN `buffet_packages` bp ON d.buffet_package_id = bp.id
+        {$productJoin}
         WHERE d.id = :id LIMIT 1
     ");
     $stmt->execute([':id' => (int) $id]);
@@ -1678,6 +1742,8 @@ function getDishById($id) {
 function createDish($data) {
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Không thể kết nối cơ sở dữ liệu!'];
+
+    $hasProductLink = ensureDishWarehouseLinkSchema($pdo);
 
     $name = trim($data['name'] ?? '');
     if (empty($name)) {
@@ -1698,13 +1764,21 @@ function createDish($data) {
     $buffetPackageId = ($menuType === 'buffet' && !empty($data['buffet_package_id']))
         ? (int) $data['buffet_package_id']
         : null;
+    $productId = (!empty($data['product_id']) && (int) $data['product_id'] > 0)
+        ? (int) $data['product_id']
+        : null;
 
-    $sql = "INSERT INTO `dishes` (`category_id`, `menu_type`, `buffet_package_id`, `name`, `price`, `image`, `description`, `tag`, `station`, `status`, `rating`)
-            VALUES (:category_id, :menu_type, :buffet_package_id, :name, :price, :image, :description, :tag, :station, :status, :rating)";
+    if ($hasProductLink) {
+        $sql = "INSERT INTO `dishes` (`category_id`, `menu_type`, `buffet_package_id`, `product_id`, `name`, `price`, `image`, `description`, `tag`, `station`, `status`, `rating`)
+                VALUES (:category_id, :menu_type, :buffet_package_id, :product_id, :name, :price, :image, :description, :tag, :station, :status, :rating)";
+    } else {
+        $sql = "INSERT INTO `dishes` (`category_id`, `menu_type`, `buffet_package_id`, `name`, `price`, `image`, `description`, `tag`, `station`, `status`, `rating`)
+                VALUES (:category_id, :menu_type, :buffet_package_id, :name, :price, :image, :description, :tag, :station, :status, :rating)";
+    }
     $stmt = $pdo->prepare($sql);
 
     try {
-        $stmt->execute([
+        $params = [
             ':category_id'       => $categoryId,
             ':menu_type'         => $menuType,
             ':buffet_package_id' => $buffetPackageId,
@@ -1716,7 +1790,11 @@ function createDish($data) {
             ':station'           => $data['station'] ?? 'hot',
             ':status'            => $data['status'] ?? 'active',
             ':rating'            => !empty($data['rating']) ? (float) $data['rating'] : 5.0,
-        ]);
+        ];
+        if ($hasProductLink) {
+            $params[':product_id'] = $productId;
+        }
+        $stmt->execute($params);
         return ['success' => true, 'id' => $pdo->lastInsertId(), 'message' => 'Thêm món ăn "' . htmlspecialchars($name) . '" thành công!'];
     } catch (PDOException $e) {
         return ['success' => false, 'message' => 'Lỗi thêm món ăn: ' . $e->getMessage()];
@@ -1727,6 +1805,7 @@ function updateDish($id, $data) {
     $pdo = getDbConnection();
     if (!$pdo) return ['success' => false, 'message' => 'Không thể kết nối cơ sở dữ liệu!'];
 
+    $hasProductLink = ensureDishWarehouseLinkSchema($pdo);
     $dish = getDishById($id);
     if (!$dish) {
         return ['success' => false, 'message' => 'Không tìm thấy món ăn cần cập nhật!'];
@@ -1749,11 +1828,15 @@ function updateDish($id, $data) {
     $buffetPackageId = ($menuType === 'buffet')
         ? (!empty($data['buffet_package_id']) ? (int) $data['buffet_package_id'] : null)
         : null;
+    $productId = array_key_exists('product_id', $data)
+        ? ((!empty($data['product_id']) && (int) $data['product_id'] > 0) ? (int) $data['product_id'] : null)
+        : (!empty($dish['product_id']) ? (int) $dish['product_id'] : null);
 
+    $productSetSql = $hasProductLink ? "\n                `product_id` = :product_id," : '';
     $sql = "UPDATE `dishes` SET 
                 `category_id` = :category_id,
                 `menu_type` = :menu_type,
-                `buffet_package_id` = :buffet_package_id,
+                `buffet_package_id` = :buffet_package_id,{$productSetSql}
                 `name` = :name,
                 `price` = :price,
                 `image` = :image,
@@ -1766,7 +1849,7 @@ function updateDish($id, $data) {
     $stmt = $pdo->prepare($sql);
 
     try {
-        $stmt->execute([
+        $params = [
             ':category_id'       => $categoryId,
             ':menu_type'         => $menuType,
             ':buffet_package_id' => $buffetPackageId,
@@ -1779,7 +1862,11 @@ function updateDish($id, $data) {
             ':status'            => $data['status'] ?? $dish['status'],
             ':rating'            => isset($data['rating']) ? (float) $data['rating'] : $dish['rating'],
             ':id'                => (int) $id
-        ]);
+        ];
+        if ($hasProductLink) {
+            $params[':product_id'] = $productId;
+        }
+        $stmt->execute($params);
         return ['success' => true, 'message' => 'Cập nhật món ăn "' . htmlspecialchars($name) . '" thành công!'];
     } catch (PDOException $e) {
         return ['success' => false, 'message' => 'Lỗi cập nhật món ăn: ' . $e->getMessage()];

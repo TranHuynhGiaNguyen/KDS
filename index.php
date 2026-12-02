@@ -40,24 +40,24 @@ $allowedPages = [
 ];
 
 $pageTitles = [
-    'attendance'   => 'Chấm công',
-    'login'        => 'Đăng nhập hệ thống — SmartDine',
-    'admin'        => 'Tổng quan Quản trị — SmartDine',
-    'users'        => 'Quản lý tài khoản nhân viên — SmartDine',
-    'dishes'       => 'Quản lý Thực đơn & Món ăn — SmartDine',
-    'tables'       => 'Quản lý Bàn & Khu vực — SmartDine',
-    'staff'        => 'Sơ đồ bàn & Vận hành — SmartDine',
-    'table-order'  => 'Chi tiết đơn hàng bàn — SmartDine',
-    'kitchen'      => 'Màn hình bếp KDS — SmartDine',
-    'bills'        => 'Lịch sử bill — SmartDine',
-    'menu'         => 'Thực đơn món ăn — SmartDine',
-    'cart'         => 'Giỏ hàng & Đặt món — SmartDine',
-    'tracking'     => 'Theo dõi món ăn — SmartDine',
-    'reservation'  => 'Đặt bàn trước — SmartDine',
-    'payment'      => 'Thanh toán đơn hàng — SmartDine',
-    'profile'      => 'Hồ sơ cá nhân — SmartDine',
-    'vouchers'     => 'Quản lý Mã giảm giá — SmartDine',
-    'reservations' => 'Quản lý đặt bàn — SmartDine'
+    'attendance'   => 'Chấm công — NTKRestaurant',
+    'login'        => 'Đăng nhập hệ thống — NTKRestaurant',
+    'admin'        => 'Tổng quan Quản trị — NTKRestaurant',
+    'users'        => 'Quản lý tài khoản nhân viên — NTKRestaurant',
+    'dishes'       => 'Quản lý Thực đơn & Món ăn — NTKRestaurant',
+    'tables'       => 'Quản lý Bàn & Khu vực — NTKRestaurant',
+    'staff'        => 'Sơ đồ bàn & Vận hành — NTKRestaurant',
+    'table-order'  => 'Chi tiết đơn hàng bàn — NTKRestaurant',
+    'kitchen'      => 'Màn hình bếp KDS — NTKRestaurant',
+    'bills'        => 'Lịch sử bill — NTKRestaurant',
+    'menu'         => 'Thực đơn món ăn — NTKRestaurant',
+    'cart'         => 'Giỏ hàng & Đặt món — NTKRestaurant',
+    'tracking'     => 'Theo dõi món ăn — NTKRestaurant',
+    'reservation'  => 'Đặt bàn trước — NTKRestaurant',
+    'payment'      => 'Thanh toán đơn hàng — NTKRestaurant',
+    'profile'      => 'Hồ sơ cá nhân — NTKRestaurant',
+    'vouchers'     => 'Quản lý Mã giảm giá — NTKRestaurant',
+    'reservations' => 'Quản lý đặt bàn — NTKRestaurant'
 
 ];
 
@@ -269,7 +269,7 @@ if (!in_array($page, $allowedPages, true)) {
 |--------------------------------------------------------------------------
 */
 
-$currentTitle = $pageTitles[$page] ?? 'SmartDine Restaurant System';
+$currentTitle = $pageTitles[$page] ?? 'NTKRestaurant System';
 
 $isDashboard = in_array(
     $page,
@@ -368,6 +368,11 @@ if ($pageFile !== '' && !is_file($pageFile)) {
     <title>
         <?= htmlspecialchars($currentTitle, ENT_QUOTES, 'UTF-8') ?>
     </title>
+
+    <link
+        rel="icon"
+        type="image/png"
+        href="<?= htmlspecialchars(assetUrl('assets/images/ntk-favicon.png'), ENT_QUOTES, 'UTF-8') ?>">
 
     <!-- CSS CHÍNH -->
     <link
@@ -510,6 +515,18 @@ if ($pageFile !== '' && !is_file($pageFile)) {
         <script defer
             src="<?= htmlspecialchars(
                         assetUrl('assets/js/attendance-management.js'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>"></script>
+        <link rel="stylesheet"
+            href="<?= htmlspecialchars(
+                        assetUrl('assets/css/attendance-schedule.css'),
+                        ENT_QUOTES,
+                        'UTF-8'
+                    ) ?>">
+        <script defer
+            src="<?= htmlspecialchars(
+                        assetUrl('assets/js/attendance-schedule.js'),
                         ENT_QUOTES,
                         'UTF-8'
                     ) ?>"></script>

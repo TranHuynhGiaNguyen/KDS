@@ -10,8 +10,23 @@ function renderBillSummary(array $bill, string $totalLabel = 'Tổng thanh toán
     ?>
     <div class="summary-row"><span>Tạm tính tiền món</span><b><?= formatMoney($bill['subtotal']) ?></b></div>
     <?php if ($bill['discount_amount'] > 0): ?>
+      <?php
+        $voucherBadge = '';
+        if (!empty($bill['voucher_code'])) {
+            $voucherBadge = ' · Mã ' . escapeHtml($bill['voucher_code']);
+            if (!empty($bill['voucher_capped_by_50'])) {
+                $voucherBadge .= ' (trần 50%)';
+            }
+        }
+        $displayPercent = !empty($bill['voucher_code'])
+            ? min(VOUCHER_MAX_PERCENT, (int) $bill['discount_value'])
+            : (int) $bill['discount_value'];
+        $percentNote = $bill['discount_type'] === DISCOUNT_PERCENT
+            ? ' (' . escapeHtml($displayPercent) . '%)'
+            : '';
+      ?>
       <div class="summary-row summary-discount">
-        <span>Giảm giá<?= $bill['discount_type'] === DISCOUNT_PERCENT ? ' (' . escapeHtml($bill['discount_value']) . '%)' : '' ?></span>
+        <span>Giảm giá<?= $percentNote . $voucherBadge ?></span>
         <b>−<?= formatMoney($bill['discount_amount']) ?></b>
       </div>
     <?php endif; ?>

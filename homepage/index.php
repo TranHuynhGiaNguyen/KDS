@@ -1,4 +1,3 @@
-
 <?php
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/restaurant.php';
@@ -30,15 +29,16 @@ function homeImageUrl($image)
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?= htmlspecialchars($restaurant['name']) ?> | Trang chủ</title>
-    <link rel="stylesheet" href="../assets/css/home.css">
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars('../' . assetUrl('assets/images/ntk-favicon.png'), ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+    <link rel="stylesheet" href="<?= htmlspecialchars('../' . assetUrl('assets/css/home.css'), ENT_QUOTES, 'UTF-8') ?>">
 </head>
 
 <body class="standalone-home">
 
 <header class="standalone-header">
-    <a class="standalone-brand" href="index.php">
-        <span class="brand-mark">SD</span>
-        <strong>SmartDine</strong>
+    <a class="standalone-brand" href="index.php" aria-label="<?= htmlspecialchars($restaurant['name'], ENT_QUOTES, 'UTF-8') ?>">
+        <img class="standalone-logo-img" src="<?= htmlspecialchars('../' . assetUrl('assets/images/ntk-logo.png'), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($restaurant['name'], ENT_QUOTES, 'UTF-8') ?>">
     </a>
 
     <nav>
@@ -63,7 +63,7 @@ function homeImageUrl($image)
         <div class="home-hero-overlay"></div>
 
         <div class="home-hero-content">
-            <span class="home-kicker">CHÀO MỪNG ĐẾN VỚI SMARTDINE</span>
+            <span class="home-kicker">CHÀO MỪNG ĐẾN VỚI <?= htmlspecialchars(mb_strtoupper($restaurant['name'], 'UTF-8')) ?></span>
 
             <h1>
                 Hương vị tuyệt vời<br>
@@ -270,21 +270,20 @@ function homeImageUrl($image)
 <footer class="home-footer">
     <div class="home-footer-brand">
         <div class="home-footer-logo">
-            <span>SD</span>
-            <strong><?= htmlspecialchars($restaurant['name']) ?></strong>
+            <img class="home-footer-logo-img" src="<?= htmlspecialchars('../' . assetUrl('assets/images/ntk-logo.png'), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($restaurant['name'], ENT_QUOTES, 'UTF-8') ?>">
         </div>
 
         <p>
-            Cảm ơn bạn đã quan tâm và lựa chọn SmartDine.
+            Cảm ơn bạn đã quan tâm và lựa chọn <?= htmlspecialchars($restaurant['name']) ?>.
             Hẹn gặp bạn tại nhà hàng!
         </p>
     </div>
 
     <div>
         <h3>Liên hệ</h3>
-        <p>Địa chỉ: <?= htmlspecialchars($restaurant['address']) ?></p>
-        <p>Điện thoại: <?= htmlspecialchars($restaurant['phone']) ?></p>
-        <p>Email: <?= htmlspecialchars($restaurant['email'] ?? '') ?></p>
+        <p>Địa chỉ: <?= htmlspecialchars($restaurant['address'] ?? '02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh') ?></p>
+        <p>Điện thoại: <?= htmlspecialchars($restaurant['phone'] ?? '0777815075') ?></p>
+        <p>Email: <?= htmlspecialchars($restaurant['email'] ?? 'trangianguyen123@gmail.com') ?></p>
         <p>Giờ mở cửa: <?= htmlspecialchars($restaurant['opening_hours'] ?? '10:00 – 22:00') ?></p>
     </div>
 

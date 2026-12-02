@@ -48,14 +48,14 @@ function fetchKitchenTickets(PDO $pdo): array
 {
     $stmt = $pdo->query("
         SELECT i.`id`, i.`item_name`, i.`qty`, i.`note`, i.`status`, i.`sent_at`,
-               o.`table_code`,
+               o.`id` AS `order_id`, o.`table_code`, o.`status` AS `order_status`,
                COALESCE(
                    (SELECT d.`station` FROM `dishes` d WHERE d.`name` = i.`item_name` ORDER BY d.`id` LIMIT 1),
                    'hot'
                ) AS `station`
         FROM `order_items` i
         JOIN `orders` o ON o.`id` = i.`order_id`
-        WHERE o.`status` = 'open'
+        WHERE o.`status` IN ('open', 'paid')
           AND i.`sent_at` IS NOT NULL
           AND i.`status` = 'pending'
         ORDER BY i.`sent_at`, i.`id`
@@ -66,16 +66,19 @@ function fetchKitchenTickets(PDO $pdo): array
         $minutes   = minutesSince($row['sent_at']);
 
         return [
-            'id'      => (int) $row['id'],
-            'table'   => $row['table_code'],
-            'name'    => $row['item_name'],
-            'qty'     => (int) $row['qty'],
-            'note'    => (string) $row['note'],
-            'status'  => $row['status'],
-            'station' => $row['station'],
-            'time'    => date('H:i', strtotime($row['sent_at'])),
-            'minutes' => $minutes,
-            'urgency' => $isPending ? kitchenUrgency($minutes) : 'normal',
+            'id'           => (int) $row['id'],
+            'order_id'     => (int) $row['order_id'],
+            'order_status' => (string) $row['order_status'],
+            'is_paid'      => ($row['order_status'] === 'paid'),
+            'table'        => $row['table_code'],
+            'name'         => $row['item_name'],
+            'qty'          => (int) $row['qty'],
+            'note'         => (string) $row['note'],
+            'status'       => $row['status'],
+            'station'      => $row['station'],
+            'time'         => date('H:i', strtotime($row['sent_at'])),
+            'minutes'      => $minutes,
+            'urgency'      => $isPending ? kitchenUrgency($minutes) : 'normal',
         ];
     }, $stmt->fetchAll());
 }
@@ -85,11 +88,15 @@ function groupKitchenTicketsByTable(array $tickets): array
     $tables = [];
 
     foreach ($tickets as $ticket) {
-        $code = $ticket['table'];
+        $code     = $ticket['table'];
+        $orderId  = (int) ($ticket['order_id'] ?? 0);
+        $groupKey = $orderId > 0 ? ('order_' . $orderId) : ('table_' . $code);
 
-        if (!isset($tables[$code])) {
-            $tables[$code] = [
+        if (!isset($tables[$groupKey])) {
+            $tables[$groupKey] = [
                 'table'       => $code,
+                'order_id'    => $orderId,
+                'is_paid'     => !empty($ticket['is_paid']),
                 'time'        => $ticket['time'],
                 'minutes'     => $ticket['minutes'],
                 'urgency'     => 'normal',
@@ -98,16 +105,16 @@ function groupKitchenTicketsByTable(array $tickets): array
             ];
         }
 
-        $tables[$code]['items'][] = $ticket;
+        $tables[$groupKey]['items'][] = $ticket;
 
         $isOldestPending = $ticket['status'] === 'pending'
-            && (!$tables[$code]['has_pending'] || $ticket['minutes'] >= $tables[$code]['minutes']);
+            && (!$tables[$groupKey]['has_pending'] || $ticket['minutes'] >= $tables[$groupKey]['minutes']);
 
         if ($isOldestPending) {
-            $tables[$code]['has_pending'] = true;
-            $tables[$code]['minutes']     = $ticket['minutes'];
-            $tables[$code]['urgency']     = $ticket['urgency'];
-            $tables[$code]['time']        = $ticket['time'];
+            $tables[$groupKey]['has_pending'] = true;
+            $tables[$groupKey]['minutes']     = $ticket['minutes'];
+            $tables[$groupKey]['urgency']     = $ticket['urgency'];
+            $tables[$groupKey]['time']        = $ticket['time'];
         }
     }
 

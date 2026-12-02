@@ -22,13 +22,16 @@ if ($code === '') {
 $result = validateVoucher($code, $subtotal);
 
 echo json_encode([
-    'success'         => $result['valid'],
-    'valid'           => $result['valid'],
-    'message'         => $result['message'],
-    'code'            => $result['code'] ?? $code,
-    'name'            => $result['name'] ?? '',
-    'discount_type'   => $result['discount_type'] ?? 'percent',
-    'discount_value'  => $result['discount_value'] ?? 0,
-    'discount_amount' => $result['discount_amount'] ?? 0,
-    'final_subtotal'  => $result['final_subtotal'] ?? $subtotal,
+    'success'             => $result['valid'],
+    'valid'               => $result['valid'],
+    'message'             => $result['message'],
+    'code'                => $result['code'] ?? $code,
+    'name'                => $result['name'] ?? '',
+    'discount_type'       => $result['discount_type'] ?? 'percent',
+    'discount_value'      => $result['discount_value'] ?? 0,
+    'max_discount_amount' => $result['max_discount_amount'] ?? 0,
+    'max_bill_cap'        => $result['max_bill_cap'] ?? calculateVoucherBillCap($subtotal),
+    'discount_amount'     => $result['discount_amount'] ?? 0,
+    'capped_by_50'        => !empty($result['capped_by_50']),
+    'final_subtotal'      => $result['final_subtotal'] ?? $subtotal,
 ], JSON_UNESCAPED_UNICODE);

@@ -33,10 +33,12 @@ document.addEventListener('DOMContentLoaded', () => {
         qr_dynamic: 'Quét QR',
         qr_pin: 'Mã 6 số',
         manual: 'Thủ công',
-        manager_adjust: 'Quản lý sửa'
+        manager_adjust: 'Quản lý sửa',
+        auto_missed: 'Quên ra ca (chờ sửa)'
     };
 
     let activeShift = null;
+    let activeShiftIsStale = false;
     let baseSeconds = 0;
     let baseTime = performance.now();
     let busy = false;
@@ -106,7 +108,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateButtons() {
         checkIn.disabled =
-            busy || !ready || Boolean(activeShift);
+            busy || !ready || (Boolean(activeShift) && !activeShiftIsStale);
 
         checkOut.disabled =
             busy || !ready || !activeShift;
@@ -126,26 +128,36 @@ document.addEventListener('DOMContentLoaded', () => {
         message.classList.toggle('is-error', error);
     }
 
-    function renderShift(shift) {
+    function renderShift(shift, isStale = false) {
         activeShift = shift || null;
+        activeShiftIsStale = Boolean(shift && isStale);
         baseSeconds = Number(shift?.worked_seconds || 0);
         baseTime = performance.now();
 
-        status.textContent = activeShift
-            ? 'Đang làm việc'
-            : 'Chưa vào ca';
+        if (activeShift && activeShiftIsStale) {
+            status.textContent = 'Quên ra ca hôm trước';
+            status.classList.remove('is-working');
+            start.textContent = 'Ca ngày ' +
+                formatDate(shift.check_in_at) +
+                ' (' + formatTime(shift.check_in_at) +
+                ') chưa chốt ra ca — Bạn vẫn có thể bấm "Bắt đầu vào ca" cho hôm nay (ca cũ sẽ chuyển chờ Quản lý sửa).';
+        } else {
+            status.textContent = activeShift
+                ? 'Đang làm việc'
+                : 'Chưa vào ca';
 
-        status.classList.toggle(
-            'is-working',
-            Boolean(activeShift)
-        );
+            status.classList.toggle(
+                'is-working',
+                Boolean(activeShift)
+            );
 
-        start.textContent = activeShift
-            ? 'Vào ca: ' +
-            formatTime(shift.check_in_at) +
-            ' - ' +
-            formatDate(shift.check_in_at)
-            : 'Không có ca làm việc đang mở';
+            start.textContent = activeShift
+                ? 'Vào ca: ' +
+                formatTime(shift.check_in_at) +
+                ' - ' +
+                formatDate(shift.check_in_at)
+                : 'Không có ca làm việc đang mở';
+        }
 
         updateTimer();
         updateButtons();
@@ -220,7 +232,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         ready = true;
 
-        renderShift(result.data.open_shift);
+        renderShift(result.data.open_shift, Boolean(result.data.open_shift_is_stale));
         renderHistory(result.data.history);
     }
 

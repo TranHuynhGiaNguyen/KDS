@@ -1,10 +1,7 @@
 <header class="topbar customer-topbar">
   <div class="topbar-left">
-    <a class="brand" href="homepage/index.php">
-      <span class="brand-mark">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></svg>
-      </span>
-      <span>SmartDine</span>
+    <a class="brand" href="homepage/index.php" aria-label="NTKRestaurant">
+      <img class="brand-logo-img" src="<?= htmlspecialchars(assetUrl('assets/images/ntk-logo-dark.png'), ENT_QUOTES, 'UTF-8') ?>" alt="NTKRestaurant">
     </a>
     <div class="table-chip" title="Bàn đang kết nối">
       <span class="dot green"></span>

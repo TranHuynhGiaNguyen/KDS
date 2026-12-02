@@ -76,13 +76,17 @@ function getVoucherById(int $id): ?array {
 }
 
 /**
- * Lấy chi tiết voucher theo mã code.
+ * Lấy chi tiết voucher theo mã code (hỗ trợ dùng chung PDO trong transaction).
  */
-function getVoucherByCode(string $code): ?array {
-    $pdo = getVouchersDb();
+function getVoucherByCode(string $code, ?PDO $pdo = null, bool $forUpdate = false): ?array {
+    $pdo = $pdo ?? getVouchersDb();
     if (!$pdo) return null;
 
-    $stmt = $pdo->prepare("SELECT * FROM `vouchers` WHERE UPPER(`code`) = UPPER(?)");
+    $sql = "SELECT * FROM `vouchers` WHERE UPPER(`code`) = UPPER(?)";
+    if ($forUpdate && $pdo->inTransaction()) {
+        $sql .= " FOR UPDATE";
+    }
+    $stmt = $pdo->prepare($sql);
     $stmt->execute([trim($code)]);
     $res = $stmt->fetch(PDO::FETCH_ASSOC);
     return $res ?: null;
@@ -118,8 +122,12 @@ function createVoucher(array $data): array {
         return ['success' => false, 'message' => 'Giá trị giảm giá phải lớn hơn 0!'];
     }
 
-    if ($discountType === 'percent' && $discountValue > 100) {
-        return ['success' => false, 'message' => 'Giảm giá theo phần trăm tối đa là 100%!'];
+    if (!in_array($discountType, ['percent', 'amount'], true)) {
+        return ['success' => false, 'message' => 'Loại giảm giá voucher không hợp lệ!'];
+    }
+
+    if ($discountType === 'percent' && $discountValue > VOUCHER_MAX_PERCENT) {
+        return ['success' => false, 'message' => 'Voucher giảm theo phần trăm tối đa là ' . VOUCHER_MAX_PERCENT . '% hóa đơn!'];
     }
 
     // Kiểm tra trùng mã code
@@ -183,8 +191,12 @@ function updateVoucher(int $id, array $data): array {
         return ['success' => false, 'message' => 'Giá trị giảm giá phải lớn hơn 0!'];
     }
 
-    if ($discountType === 'percent' && $discountValue > 100) {
-        return ['success' => false, 'message' => 'Giảm giá theo phần trăm tối đa là 100%!'];
+    if (!in_array($discountType, ['percent', 'amount'], true)) {
+        return ['success' => false, 'message' => 'Loại giảm giá voucher không hợp lệ!'];
+    }
+
+    if ($discountType === 'percent' && $discountValue > VOUCHER_MAX_PERCENT) {
+        return ['success' => false, 'message' => 'Voucher giảm theo phần trăm tối đa là ' . VOUCHER_MAX_PERCENT . '% hóa đơn!'];
     }
 
     // Kiểm tra trùng mã code với ID khác
@@ -245,15 +257,15 @@ function deleteVoucher(int $id): array {
 }
 
 /**
- * Kiểm tra tính hợp lệ của voucher và tính số tiền giảm giá chính xác.
+ * Kiểm tra tính hợp lệ của voucher và tính số tiền giảm giá chính xác (trần tối đa 50% hóa đơn).
  */
-function validateVoucher(string $code, int $subtotal): array {
+function validateVoucher(string $code, int $subtotal, ?PDO $pdo = null, bool $forUpdate = false): array {
     $code = strtoupper(trim($code));
     if ($code === '') {
         return ['valid' => false, 'message' => 'Vui lòng nhập mã giảm giá!'];
     }
 
-    $voucher = getVoucherByCode($code);
+    $voucher = getVoucherByCode($code, $pdo, $forUpdate);
     if (!$voucher) {
         return ['valid' => false, 'message' => 'Mã giảm giá "' . $code . '" không tồn tại!'];
     }
@@ -271,49 +283,72 @@ function validateVoucher(string $code, int $subtotal): array {
         return ['valid' => false, 'message' => 'Mã giảm giá đã hết hạn sử dụng từ ngày ' . date('d/m/Y', strtotime($voucher['end_date'])) . '!'];
     }
 
-    if ($voucher['usage_limit'] > 0 && $voucher['used_count'] >= $voucher['usage_limit']) {
+    if ((int) $voucher['usage_limit'] > 0 && (int) $voucher['used_count'] >= (int) $voucher['usage_limit']) {
         return ['valid' => false, 'message' => 'Mã giảm giá đã đạt số lượt sử dụng tối đa!'];
     }
 
-    if ($voucher['min_order_value'] > 0 && $subtotal < $voucher['min_order_value']) {
+    if ((int) $voucher['min_order_value'] > 0 && $subtotal < (int) $voucher['min_order_value']) {
         return [
             'valid' => false,
-            'message' => 'Đơn hàng tối thiểu phải từ ' . number_format($voucher['min_order_value']) . 'đ để áp dụng mã này (Tạm tính hiện tại: ' . number_format($subtotal) . 'đ)!'
+            'message' => 'Đơn hàng tối thiểu phải từ ' . number_format((int) $voucher['min_order_value']) . 'đ để áp dụng mã này (Tạm tính hiện tại: ' . number_format($subtotal) . 'đ)!'
         ];
     }
 
-    // Tính tiền giảm
-    $discountAmount = 0;
+    // Tính tiền giảm và khóa cứng trần tối đa 50% hóa đơn + max_discount_amount (nếu có)
+    $fiftyBillCap      = calculateVoucherBillCap($subtotal);
+    $maxDiscountAmount = max(0, (int) ($voucher['max_discount_amount'] ?? 0));
+    $discountValue     = (int) $voucher['discount_value'];
+
     if ($voucher['discount_type'] === 'percent') {
-        $discountAmount = (int) round($subtotal * ($voucher['discount_value'] / 100));
-        if ($voucher['max_discount_amount'] > 0 && $discountAmount > $voucher['max_discount_amount']) {
-            $discountAmount = (int) $voucher['max_discount_amount'];
-        }
+        $rawDiscount = roundMoney($subtotal * ($discountValue / 100));
     } else { // amount
-        $discountAmount = min($subtotal, (int) $voucher['discount_value']);
+        $rawDiscount = max(0, $discountValue);
     }
 
+    $discountAmount = calculateDiscountAmount(
+        $subtotal,
+        (string) $voucher['discount_type'],
+        $discountValue,
+        $maxDiscountAmount,
+        true
+    );
+
+    $cappedBy50 = ($rawDiscount > $discountAmount) && ($discountAmount === $fiftyBillCap);
+    $message    = $cappedBy50
+        ? 'Áp dụng mã ' . $voucher['code'] . ' thành công (chạm trần tối đa ' . VOUCHER_MAX_PERCENT . '% hóa đơn: −' . formatMoney($discountAmount) . ').'
+        : 'Áp dụng mã ' . $voucher['code'] . ' thành công!';
+
     return [
-        'valid'           => true,
-        'message'         => 'Áp dụng mã giảm giá thành công!',
-        'voucher'         => $voucher,
-        'code'            => $voucher['code'],
-        'name'            => $voucher['name'],
-        'discount_type'   => $voucher['discount_type'],
-        'discount_value'  => (int) $voucher['discount_value'],
-        'discount_amount' => $discountAmount,
-        'final_subtotal'  => max(0, $subtotal - $discountAmount),
+        'valid'               => true,
+        'message'             => $message,
+        'voucher'             => $voucher,
+        'code'                => $voucher['code'],
+        'name'                => $voucher['name'],
+        'discount_type'       => $voucher['discount_type'],
+        'discount_value'      => $discountValue,
+        'max_discount_amount' => $maxDiscountAmount,
+        'max_bill_cap'        => $fiftyBillCap,
+        'raw_discount_amount' => $rawDiscount,
+        'discount_amount'     => $discountAmount,
+        'capped_by_50'        => $cappedBy50,
+        'final_subtotal'      => max(0, $subtotal - $discountAmount),
     ];
 }
 
 /**
- * Ghi nhận thêm 1 lượt sử dụng voucher khi hoàn tất hóa đơn.
+ * Ghi nhận thêm 1 lượt sử dụng voucher khi hoàn tất hóa đơn (an toàn theo usage_limit).
  */
 function recordVoucherUsage(PDO $pdo, string $code): bool {
     $code = strtoupper(trim($code));
     if ($code === '') return false;
 
-    $stmt = $pdo->prepare("UPDATE `vouchers` SET `used_count` = `used_count` + 1 WHERE UPPER(`code`) = UPPER(?)");
+    $stmt = $pdo->prepare("
+        UPDATE `vouchers`
+        SET `used_count` = `used_count` + 1
+        WHERE UPPER(`code`) = UPPER(?)
+          AND `status` = 'active'
+          AND (`usage_limit` = 0 OR `used_count` < `usage_limit`)
+    ");
     $stmt->execute([$code]);
     return $stmt->rowCount() > 0;
 }

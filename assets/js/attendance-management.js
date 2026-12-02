@@ -27,7 +27,8 @@ document.addEventListener('DOMContentLoaded', () => {
         qr_dynamic: 'Quét QR',
         qr_pin: 'Mã 6 số',
         manual: 'Thủ công',
-        manager_adjust: 'Quản lý sửa'
+        manager_adjust: 'Quản lý sửa',
+        auto_missed: 'Quên ra ca (chờ sửa)'
     };
 
     let employees = [];
@@ -130,13 +131,63 @@ document.addEventListener('DOMContentLoaded', () => {
             const statusCell = cell(row, '');
             const badge = document.createElement('span');
 
-            badge.className = 'am-status am-status-' +
-                employee.attendance_status;
+            if (employee.is_stale_open) {
+                badge.className = 'am-status am-status-stale';
+                badge.textContent = 'Quên ra ca (hôm trước)';
+            } else {
+                badge.className = 'am-status am-status-' +
+                    employee.attendance_status;
 
-            badge.textContent =
-                statuses[employee.attendance_status] || '—';
+                badge.textContent =
+                    statuses[employee.attendance_status] || '—';
+            }
 
             statusCell.appendChild(badge);
+            body.appendChild(row);
+        });
+    }
+
+    function renderMissedShifts(missedShifts) {
+        const card = $('am-missed-card');
+        const body = $('am-missed-tbody');
+        const badge = $('am-missed-count');
+        if (!card || !body) return;
+
+        const rows = Array.isArray(missedShifts) ? missedShifts : [];
+        if (!rows.length) {
+            card.hidden = true;
+            body.replaceChildren();
+            return;
+        }
+
+        card.hidden = false;
+        if (badge) {
+            badge.textContent = `${rows.length} ca chờ sửa`;
+        }
+        body.replaceChildren();
+
+        rows.forEach(item => {
+            const row = document.createElement('tr');
+            cell(row, `${item.employee_code} - ${item.fullname}`);
+            cell(row, roles[item.role] || item.role);
+            cell(row, formatDateTime(item.check_in_at));
+
+            const stateCell = cell(row, '');
+            const stateBadge = document.createElement('span');
+            stateBadge.className = 'am-status am-status-stale';
+            stateBadge.textContent = item.missed_state === 'stale_open'
+                ? 'Chưa chốt giờ ra ca'
+                : 'Tự đóng 0h (Quên ra ca)';
+            stateCell.appendChild(stateBadge);
+
+            const actions = cell(row, '');
+            const wrap = document.createElement('div');
+            wrap.className = 'am-row-actions';
+            if (canAdjust(item)) {
+                wrap.appendChild(actionButton('Điều chỉnh giờ ra', () => openAdjust(item)));
+            }
+            wrap.appendChild(actionButton('Lịch sử', () => openHistory(item.id)));
+            actions.appendChild(wrap);
             body.appendChild(row);
         });
     }
@@ -175,6 +226,7 @@ document.addEventListener('DOMContentLoaded', () => {
         $('am-not-started').textContent = data.summary.not_started;
 
         renderEmployees();
+        renderMissedShifts(data.missed_shifts);
         renderEmployeeFilter();
     }
 
@@ -194,7 +246,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function appendMethodTag(td, method) {
         const key = method || 'qr_dynamic';
         const tag = document.createElement('small');
-        tag.className = 'am-method-tag' + ((key === 'qr_dynamic' || key === 'qr_pin') ? ' is-qr' : '');
+        tag.className = 'am-method-tag' +
+            ((key === 'qr_dynamic' || key === 'qr_pin') ? ' is-qr' : '') +
+            (key === 'auto_missed' ? ' is-missed' : '');
         tag.textContent = methodLabels[key] || 'Quét QR';
         td.appendChild(document.createElement('br'));
         td.appendChild(tag);
@@ -500,28 +554,33 @@ document.addEventListener('DOMContentLoaded', () => {
     $('am-to').value = date;
 
     const personal = $('attendance-page');
-    const personalTab = $('am-tab-personal');
-    const managerTab = $('am-tab-management');
+    const scheduleSection = $('attendance-schedule');
 
-    function switchTab(management) {
-        personal.hidden = management;
-        root.hidden = !management;
-
-        personalTab.classList.toggle('am-active', !management);
-        managerTab.classList.toggle('am-active', management);
-
-        personalTab.setAttribute('aria-pressed', String(!management));
-        managerTab.setAttribute('aria-pressed', String(management));
-
-        if (management) refresh();
-        window.dispatchEvent(new CustomEvent('smartdine:attendance-tab-switched'));
-    }
-
-    if (personal && personalTab && managerTab) {
-        personalTab.addEventListener('click', () => switchTab(false));
-        managerTab.addEventListener('click', () => switchTab(true));
-
-        switchTab(false);
+    if (scheduleSection) {
+        window.addEventListener('smartdine:attendance-tab-switched', (event) => {
+            if (event.detail?.tab === 'management') {
+                refresh();
+            }
+        });
+    } else if (personal) {
+        const personalTab = $('am-tab-personal');
+        const managerTab = $('am-tab-management');
+        if (personalTab && managerTab) {
+            const legacySwitch = (management) => {
+                personal.hidden = management;
+                root.hidden = !management;
+                personalTab.classList.toggle('am-active', !management);
+                managerTab.classList.toggle('am-active', management);
+                personalTab.setAttribute('aria-pressed', String(!management));
+                managerTab.setAttribute('aria-pressed', String(management));
+                if (management) refresh();
+            };
+            personalTab.addEventListener('click', () => legacySwitch(false));
+            managerTab.addEventListener('click', () => legacySwitch(true));
+            legacySwitch(false);
+        } else {
+            refresh();
+        }
     } else {
         refresh();
     }

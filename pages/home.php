@@ -6,7 +6,7 @@ $menuCategories = getAllCategories(true);
 ?>
 
 <div class="homepage" id="top">
-  <section class="home-hero" aria-label="Giới thiệu SmartDine">
+  <section class="home-hero" aria-label="Giới thiệu NTKRestaurant">
     <div class="home-hero-overlay"></div>
     <div class="home-hero-content">
       <span class="home-kicker">Trải nghiệm ẩm thực hiện đại</span>
@@ -25,11 +25,11 @@ $menuCategories = getAllCategories(true);
 
   <section class="home-about" id="gioi-thieu">
     <div class="home-about-image">
-      <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1200&q=85" alt="Không gian nhà hàng SmartDine">
+      <img src="https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1200&q=85" alt="Không gian nhà hàng NTKRestaurant">
       <div class="home-about-badge"><strong>12+</strong><span>Năm phục vụ</span></div>
     </div>
     <div class="home-about-copy">
-      <span class="home-section-kicker">Về SmartDine</span>
+      <span class="home-section-kicker">Về NTKRestaurant</span>
       <h2>Nơi ẩm thực gặp gỡ<br>những phút giây sẻ chia</h2>
       <p><?= htmlspecialchars($restaurant['name']) ?> mang đến trải nghiệm ẩm thực cân bằng giữa hương vị truyền thống và phong cách bếp hiện đại.</p>
       <p>Chúng tôi chọn nguyên liệu tươi trong ngày, chế biến cẩn trọng và phục vụ với sự tận tâm trong từng chi tiết.</p>
@@ -110,19 +110,22 @@ $menuCategories = getAllCategories(true);
       <span class="home-section-kicker">Đặt bàn</span>
       <h2>Bạn đã sẵn sàng<br>cho bữa tiệc ngon miệng?</h2>
     </div>
-    <p>Chọn ngày, giờ và số lượng khách. SmartDine sẽ chuẩn bị không gian phù hợp nhất cho bạn.</p>
+    <p>Chọn ngày, giờ và số lượng khách. NTKRestaurant sẽ chuẩn bị không gian phù hợp nhất cho bạn.</p>
     <a class="home-btn home-btn-primary" href="index.php?page=reservation">Đặt bàn ngay</a>
   </section>
 
   <footer class="home-footer" id="lien-he">
     <div class="home-footer-brand">
-      <div class="home-footer-logo"><span>SD</span><strong>SmartDine</strong></div>
+      <div class="home-footer-logo">
+        <img class="home-footer-logo-img" src="<?= htmlspecialchars(assetUrl('assets/images/ntk-logo.png'), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($restaurant['name']) ?>">
+      </div>
       <p>Không gian ấm cúng, hương vị tinh tế và những phút giây đáng nhớ.</p>
     </div>
     <div>
       <h3>Liên hệ</h3>
-      <p><?= htmlspecialchars($restaurant['address']) ?></p>
-      <p><a href="tel:<?= preg_replace('/[^0-9+]/', '', $restaurant['phone']) ?>"><?= htmlspecialchars($restaurant['phone']) ?></a></p>
+      <p>Địa chỉ: <?= htmlspecialchars($restaurant['address'] ?? '02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh') ?></p>
+      <p>Điện thoại: <a href="tel:<?= preg_replace('/[^0-9+]/', '', $restaurant['phone'] ?? '0777815075') ?>"><?= htmlspecialchars($restaurant['phone'] ?? '0777815075') ?></a></p>
+      <p>Email: <?= htmlspecialchars($restaurant['email'] ?? 'trangianguyen123@gmail.com') ?></p>
     </div>
     <div>
       <h3>Giờ mở cửa</h3>

@@ -96,21 +96,28 @@ if ($isPaid) {
   $cashReceived = $invoice['cash_received'];
   $change       = $invoice['change'];
 } else {
-  $initialDiscount = ['type' => $discountType, 'value' => $discountValue, 'voucher_code' => $voucherCode];
-  if ($voucherCode !== '' && !$isPost) {
+  $appliedVoucher  = null;
+  $initialDiscount = ['type' => $discountType, 'value' => $discountValue, 'voucher_code' => null];
+  if ($voucherCode !== '') {
     $preLines = buildBillLines($items, getBillingConfig()['excluded_statuses']);
     $preSub   = array_sum(array_column($preLines, 'amount'));
-    $vCheck   = validateVoucher($voucherCode, $preSub);
+    $vCheck   = validateVoucher($voucherCode, $preSub, $pdo);
     if (!empty($vCheck['valid'])) {
+      $appliedVoucher  = $vCheck;
+      $voucherCode     = (string) $vCheck['code'];
       $initialDiscount = [
-        'type'         => $vCheck['discount_type'],
-        'value'        => $vCheck['discount_value'],
-        'voucher_code' => $vCheck['code'],
+        'type'                => $vCheck['discount_type'],
+        'value'               => (int) $vCheck['discount_value'],
+        'max_discount_amount' => (int) ($vCheck['max_discount_amount'] ?? 0),
+        'voucher_code'        => $voucherCode,
       ];
-      $discountType  = $vCheck['discount_type'];
-      $discountValue = (int) $vCheck['discount_value'];
+      // Giữ phần giảm giá thủ công ở trạng thái mặc định để không chồng lấn với voucher
+      $discountType  = DISCOUNT_NONE;
+      $discountValue = 0;
     } else {
-      $error       = $vCheck['message'] ?? 'Mã voucher không hợp lệ.';
+      if ($error === '') {
+        $error = $vCheck['message'] ?? 'Mã voucher không hợp lệ.';
+      }
       $voucherCode = '';
     }
   }
@@ -148,7 +155,7 @@ if ($blockers !== [] && !$isPaid) {
   </div>
   <span class="eyebrow">THANH TOÁN HÓA ĐƠN</span>
   <h1>Thanh toán bữa ăn — Bàn <?= escapeHtml($tableCode) ?></h1>
-  <p>Kiểm tra hóa đơn, áp dụng giảm giá và chọn phương thức thanh toán</p>
+  <p>Bước 1: Kiểm tra hóa đơn & áp dụng Voucher (trần tối đa 50% hóa đơn) → Bước 2: Thanh toán</p>
 </section>
 
 <div id="payment-alerts">
@@ -192,6 +199,9 @@ if ($blockers !== [] && !$isPaid) {
       <div class="bill-summary-box" id="bill-summary">
         <?= renderBillSummary($bill) ?>
       </div>
+      <div class="voucher-cap-note no-print" data-voucher-cap-note>
+        Chính sách voucher: giảm tối đa <b>50%</b> tạm tính hóa đơn (tối đa <b data-voucher-cap-amount><?= formatMoney(calculateVoucherBillCap((int) $bill['subtotal'])) ?></b> cho hóa đơn này).
+      </div>
       <p class="muted no-print" style="font-size: 12px; margin-top: 8px;">
         Thuế GTGT (VAT) áp dụng theo quy định Việt Nam (0%, 5%, 8%, 10% · mặc định dịch vụ ăn uống 8% đến 31/12/2026, 10% từ 01/01/2027).
       </p>
@@ -231,42 +241,70 @@ if ($blockers !== [] && !$isPaid) {
         <a class="btn btn-block no-print" href="index.php?page=staff">Về sơ đồ bàn</a>
       </section>
     <?php else: ?>
-      <?php $availableVouchers = getAllVouchers('', 'active'); ?>
+      <?php
+        $availableVouchers = getAllVouchers('', 'active');
+        $hasActiveVoucher  = $appliedVoucher !== null && !empty($appliedVoucher['code']);
+        $activeVoucherCode = $hasActiveVoucher ? (string) $appliedVoucher['code'] : '';
+      ?>
       <form class="panel payment-methods-panel" method="post" action="<?= escapeHtml($paymentUrl) ?>"
         data-payment-form data-total="<?= (int) $bill['total'] ?>" data-table="<?= escapeHtml($tableCode) ?>" data-calculate-url="api/payment-calculate.php"
         data-order-id="<?= (int) ($orderId ?? 0) ?>" data-status-url="api/payment-status.php"
         data-auto-confirm="<?= $autoConfirmConfigured ? '1' : '0' ?>"
+        data-applied-voucher="<?= escapeHtml($activeVoucherCode) ?>"
+        data-applied-discount-type="<?= escapeHtml($discountType) ?>"
+        data-applied-discount-value="<?= $discountValue > 0 ? (int) $discountValue : '' ?>"
         data-qr-payload="<?= escapeHtml($qrPayload) ?>">
-        <h2>Khuyến mãi & Giảm giá</h2>
+        <div class="payment-step-section">
+          <span class="payment-step-badge">Bước 1 · Khuyến mãi & Áp dụng Voucher trước khi thanh toán</span>
+          <h2>Khuyến mãi & Giảm giá</h2>
 
-        <div class="payment-field">
-          <label class="field-label" for="input-payment-voucher">Áp dụng Voucher</label>
-          <div class="voucher-row">
-            <input class="field-control field-upper" type="text" name="voucher_code" id="input-payment-voucher" placeholder="Nhập voucher"
-              value="<?= escapeHtml($voucherCode) ?>" autocomplete="off">
-            <select class="field-control" id="select-active-voucher" aria-label="Chọn voucher">
-              <option value="">Chọn voucher</option>
-              <?php foreach ($availableVouchers as $v): ?>
-                <option value="<?= escapeHtml($v['code']) ?>">
-                  <?= escapeHtml($v['code']) ?> (<?= $v['discount_type'] === 'percent' ? $v['discount_value'] . '%' : number_format($v['discount_value']) . 'đ' ?><?= $v['min_order_value'] > 0 ? ' - Đơn từ ' . number_format($v['min_order_value']) . 'đ' : '' ?>)
-                </option>
-              <?php endforeach; ?>
+          <div class="payment-field">
+            <label class="field-label" for="input-payment-voucher">Áp dụng Voucher (trần tối đa 50% hóa đơn)</label>
+            <div class="voucher-row">
+              <input class="field-control field-upper" type="text" name="voucher_code" id="input-payment-voucher" placeholder="Nhập voucher"
+                value="<?= escapeHtml($voucherCode) ?>" autocomplete="off">
+              <select class="field-control" id="select-active-voucher" aria-label="Chọn voucher">
+                <option value="">Chọn voucher</option>
+                <?php foreach ($availableVouchers as $v): ?>
+                  <option value="<?= escapeHtml($v['code']) ?>" <?= $activeVoucherCode === strtoupper((string) $v['code']) ? 'selected' : '' ?>>
+                    <?= escapeHtml($v['code']) ?> (<?= $v['discount_type'] === 'percent' ? min(VOUCHER_MAX_PERCENT, (int) $v['discount_value']) . '%' : number_format($v['discount_value']) . 'đ' ?><?= $v['min_order_value'] > 0 ? ' - Đơn từ ' . number_format($v['min_order_value']) . 'đ' : '' ?> · trần 50%)
+                  </option>
+                <?php endforeach; ?>
+              </select>
+              <button class="btn btn-outline" type="button" data-apply-discount>Áp dụng</button>
+            </div>
+          </div>
+
+          <div class="voucher-feedback<?= ($bill['discount_amount'] > 0) ? ' is-applied' : '' ?>" data-voucher-feedback>
+            <span data-voucher-feedback-text>
+              <?php if ($hasActiveVoucher): ?>
+                ✓ Đang áp dụng mã <b><?= escapeHtml($activeVoucherCode) ?></b> — Giảm <b>−<?= formatMoney((int) $bill['discount_amount']) ?></b><?= !empty($bill['voucher_capped_by_50']) ? ' (đã chạm trần tối đa 50% hóa đơn)' : '' ?> · Còn thanh toán <b><?= formatMoney((int) $bill['total']) ?></b>.
+              <?php elseif ($bill['discount_amount'] > 0): ?>
+                ✓ Đang áp dụng giảm giá thủ công <b>−<?= formatMoney((int) $bill['discount_amount']) ?></b> · Còn thanh toán <b><?= formatMoney((int) $bill['total']) ?></b>.
+              <?php else: ?>
+                Chưa áp dụng mã giảm giá. Nhập hoặc chọn voucher rồi bấm "Áp dụng" để giảm tiền trước khi thanh toán (trần tối đa 50% hóa đơn).
+              <?php endif; ?>
+            </span>
+            <button class="voucher-clear-btn" type="button" data-clear-voucher<?= $hasActiveVoucher ? '' : ' hidden' ?>>Gỡ mã</button>
+          </div>
+
+          <div class="field-label">Hoặc giảm giá thủ công</div>
+          <div class="discount-row" style="margin-bottom: 0;">
+            <select class="field-control" name="discount_type" aria-label="Loại giảm giá">
+              <option value="<?= DISCOUNT_NONE ?>" <?= $discountType === DISCOUNT_NONE ? 'selected' : '' ?>>Không giảm giá</option>
+              <option value="<?= DISCOUNT_PERCENT ?>" <?= $discountType === DISCOUNT_PERCENT ? 'selected' : '' ?>>Giảm theo %</option>
+              <option value="<?= DISCOUNT_AMOUNT ?>" <?= $discountType === DISCOUNT_AMOUNT ? 'selected' : '' ?>>Giảm theo số tiền (đ)</option>
             </select>
-            <button class="btn btn-outline" type="button" data-apply-discount>Áp dụng</button>
+            <input class="field-control" type="number" name="discount_value" min="0" step="1" value="<?= $discountValue > 0 ? escapeHtml($discountValue) : '' ?>" placeholder="Giá trị" aria-label="Giá trị giảm">
           </div>
         </div>
 
-        <div class="field-label">Hoặc giảm giá thủ công</div>
-        <div class="discount-row">
-          <select class="field-control" name="discount_type" aria-label="Loại giảm giá">
-            <option value="<?= DISCOUNT_NONE ?>" <?= $discountType === DISCOUNT_NONE ? 'selected' : '' ?>>Không giảm giá</option>
-            <option value="<?= DISCOUNT_PERCENT ?>" <?= $discountType === DISCOUNT_PERCENT ? 'selected' : '' ?>>Giảm theo %</option>
-            <option value="<?= DISCOUNT_AMOUNT ?>" <?= $discountType === DISCOUNT_AMOUNT ? 'selected' : '' ?>>Giảm theo số tiền (đ)</option>
-          </select>
-          <input class="field-control" type="number" name="discount_value" min="0" step="1" value="<?= $discountValue > 0 ? escapeHtml($discountValue) : '' ?>" placeholder="Giá trị" aria-label="Giá trị giảm">
-        </div>
-
+        <span class="payment-step-badge">Bước 2 · Chọn phương thức & Thanh toán</span>
         <h2>Phương thức thanh toán</h2>
+        <div class="payable-highlight-bar">
+          <span>Số tiền cần thanh toán sau giảm giá</span>
+          <strong data-bill-total><?= formatMoney($bill['total']) ?></strong>
+        </div>
 
         <label class="payment-option">
           <input type="radio" name="pay" value="qr" <?= $method === 'qr' ? 'checked' : '' ?>>
@@ -352,6 +390,10 @@ if ($blockers !== [] && !$isPaid) {
             <label class="field-label" for="input-rating-comment">Ghi chú đánh giá (không bắt buộc)</label>
             <textarea class="field-control" id="input-rating-comment" name="rating_comment" rows="2" maxlength="255" placeholder="Nhập nhận xét hoặc ghi chú phục vụ..."><?= escapeHtml($ratingComment) ?></textarea>
           </div>
+        </div>
+
+        <div class="pay-pending-notice" data-pay-pending-apply hidden>
+          Bạn vừa thay đổi ưu đãi ở Bước 1. Vui lòng bấm <b>Áp dụng</b> để tính lại hóa đơn trước khi thanh toán.
         </div>
 
         <button class="btn btn-block btn-pay-now" type="submit" name="action" value="pay" data-pay-button <?= $method === 'qr' ? 'disabled' : '' ?>>

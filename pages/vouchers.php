@@ -434,7 +434,8 @@ $stats = getVoucherStats();
 
         <div class="form-group">
           <label id="add-discount-val-label">Giá trị giảm (%) <span class="required">*</span></label>
-          <input type="number" name="discount_value" id="add-discount-value" min="1" placeholder="VD: 10, 20 hoặc 50000" required>
+          <input type="number" name="discount_value" id="add-discount-value" min="1" max="50" placeholder="VD: 10, 20 hoặc 50 (tối đa 50%)" required>
+          <small class="muted" id="add-discount-val-hint">Voucher giảm % tối đa 50%; voucher tiền mặt luôn chặn trần 50% hóa đơn.</small>
         </div>
       </div>
 
@@ -533,6 +534,7 @@ $stats = getVoucherStats();
         <div class="form-group">
           <label id="edit-discount-val-label">Giá trị giảm <span class="required">*</span></label>
           <input type="number" name="discount_value" id="edit-discount-value" min="1" required>
+          <small class="muted">Voucher % tối đa 50%; voucher tiền mặt luôn chạm trần tối đa 50% hóa đơn.</small>
         </div>
       </div>
 
@@ -651,25 +653,28 @@ document.addEventListener('DOMContentLoaded', function() {
   });
 
   // Toggle nhãn đơn vị theo loại giảm giá
-  const setupDiscountTypeToggle = (selectId, labelId, maxGroupId) => {
+  const setupDiscountTypeToggle = (selectId, labelId, maxGroupId, valueInputId) => {
     const sel = document.getElementById(selectId);
     const lbl = document.getElementById(labelId);
     const maxG = document.getElementById(maxGroupId);
+    const valInp = document.getElementById(valueInputId);
     if (sel && lbl) {
       sel.addEventListener('change', () => {
         if (sel.value === 'percent') {
           lbl.innerHTML = 'Giá trị giảm (%) <span class="required">*</span>';
           if (maxG) maxG.style.display = 'block';
+          if (valInp) valInp.setAttribute('max', '50');
         } else {
           lbl.innerHTML = 'Giá trị giảm (đ) <span class="required">*</span>';
           if (maxG) maxG.style.display = 'none';
+          if (valInp) valInp.removeAttribute('max');
         }
       });
     }
   };
 
-  setupDiscountTypeToggle('add-discount-type', 'add-discount-val-label', 'add-max-discount-group');
-  setupDiscountTypeToggle('edit-discount-type', 'edit-discount-val-label', 'edit-max-discount-group');
+  setupDiscountTypeToggle('add-discount-type', 'add-discount-val-label', 'add-max-discount-group', 'add-discount-value');
+  setupDiscountTypeToggle('edit-discount-type', 'edit-discount-val-label', 'edit-max-discount-group', 'edit-discount-value');
 
   // Nút Sửa voucher
   document.querySelectorAll('.btn-edit-voucher').forEach(btn => {
@@ -700,12 +705,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
       const editLabel = document.getElementById('edit-discount-val-label');
       const editMaxGroup = document.getElementById('edit-max-discount-group');
+      const editValInput = document.getElementById('edit-discount-value');
       if (type === 'percent') {
         editLabel.innerHTML = 'Giá trị giảm (%) <span class="required">*</span>';
         if (editMaxGroup) editMaxGroup.style.display = 'block';
+        if (editValInput) editValInput.setAttribute('max', '50');
       } else {
         editLabel.innerHTML = 'Giá trị giảm (đ) <span class="required">*</span>';
         if (editMaxGroup) editMaxGroup.style.display = 'none';
+        if (editValInput) editValInput.removeAttribute('max');
       }
 
       openModal('modal-edit-voucher');

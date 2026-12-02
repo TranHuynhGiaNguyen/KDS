@@ -1030,6 +1030,7 @@ function releaseEmptyTableAssignment(PDO $pdo, string $tableCode): array
     closeTableAssignmentInTx($pdo, $code);
     require_once __DIR__ . '/table-menu.php';
     closeTableMenuLockInTx($pdo, $code);
+    closeQrTableSessionInTx($pdo, $code, 'released');
     return [
         'success'    => true,
         'message'    => 'Đã trả bàn ' . $code . ' về trạng thái trống!',
@@ -1045,6 +1046,7 @@ function transferTable(PDO $pdo, string $fromCode, string $toCode, string $note 
     ensureTableAssignmentsSchema($pdo);
     require_once __DIR__ . '/table-menu.php';
     ensureTableMenuLocksSchema($pdo);
+    ensureQrTableSessionsSchema($pdo);
 
     $fromCode = strtoupper(trim($fromCode));
     $toCode   = strtoupper(trim($toCode));
@@ -1148,20 +1150,8 @@ function transferTable(PDO $pdo, string $fromCode, string $toCode, string $note 
             ]);
         }
 
-        // Đồng bộ phiên QR đang mở (nếu bảng qr_sessions đã được khởi tạo)
-        try {
-            $hasQrTable = $pdo->query("SHOW TABLES LIKE 'qr_sessions'")->fetchColumn();
-            if ($hasQrTable) {
-                $stmtToQr = $pdo->prepare("SELECT COUNT(*) FROM `qr_sessions` WHERE `table_code` = ? AND `status` = 'open'");
-                $stmtToQr->execute([$toCode]);
-                if ((int) $stmtToQr->fetchColumn() === 0) {
-                    $pdo->prepare("UPDATE `qr_sessions` SET `table_code` = ? WHERE `table_code` = ? AND `status` = 'open'")
-                        ->execute([$toCode, $fromCode]);
-                }
-            }
-        } catch (Throwable $qrEx) {
-            error_log('transferTable qr_sessions sync: ' . $qrEx->getMessage());
-        }
+        // Kết thúc ngay phiên QR mở ở bàn nguồn để bắt buộc khách quét lại QR tại bàn mới
+        closeQrTableSessionInTx($pdo, $fromCode, 'transferred', $toCode);
 
         require_once __DIR__ . '/table-menu.php';
         transferTableMenuLockInTx($pdo, $fromCode, $toCode);
@@ -1194,6 +1184,7 @@ function mergeTables(PDO $pdo, string $fromCode, string $toCode, string $note = 
     ensureTableAssignmentsSchema($pdo);
     require_once __DIR__ . '/table-menu.php';
     ensureTableMenuLocksSchema($pdo);
+    ensureQrTableSessionsSchema($pdo);
 
     $fromCode = strtoupper(trim($fromCode));
     $toCode   = strtoupper(trim($toCode));
@@ -1247,7 +1238,17 @@ function mergeTables(PDO $pdo, string $fromCode, string $toCode, string $note = 
             return ['success' => false, 'message' => 'Bàn đích ' . $toCode . ' hiện đang trống. Vui lòng dùng chức năng Chuyển bàn hoặc chọn một bàn khác đang phục vụ!'];
         }
 
+        // Kiểm tra & khóa menu bàn nguồn/đích trước khi chuyển món (tránh gộp Buffet <-> Alacarte hoặc khác gói Buffet)
+        $menuCheck = validateAndLockMergeMenuInTx($pdo, $fromCode, $toCode, $fromOrderIds, $toOrderIds);
+        if (!$menuCheck['ok']) {
+            if ($ownTx && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            return ['success' => false, 'message' => $menuCheck['message']];
+        }
+
         // Hợp nhất orders & order_items vào 1 đơn mở duy nhất tại bàn đích
+        $targetOrderId = null;
         if ($toOrderIds !== []) {
             $targetOrderId = $toOrderIds[0];
 
@@ -1339,24 +1340,17 @@ function mergeTables(PDO $pdo, string $fromCode, string $toCode, string $note = 
                 ]);
         }
 
-        // Đóng phiên QR mở của bàn nguồn (nếu có) để tránh xung đột 2 bàn
-        try {
-            $hasQrTable = $pdo->query("SHOW TABLES LIKE 'qr_sessions'")->fetchColumn();
-            if ($hasQrTable) {
-                $pdo->prepare("UPDATE `qr_sessions` SET `status` = 'closed', `active_slot` = NULL WHERE `table_code` = ? AND `status` = 'open'")
-                    ->execute([$fromCode]);
-            }
-        } catch (Throwable $qrEx) {
-            error_log('mergeTables qr_sessions sync: ' . $qrEx->getMessage());
-        }
+        // Đóng ngay phiên QR đang mở của bàn nguồn khi gộp sang bàn đích
+        closeQrTableSessionInTx($pdo, $fromCode, 'merged', $toCode);
 
-        require_once __DIR__ . '/table-menu.php';
-        $toHasLock = getActiveTableMenuLock($pdo, $toCode) !== null;
-        if ($toHasLock) {
-            closeTableMenuLockInTx($pdo, $fromCode);
-        } else {
-            transferTableMenuLockInTx($pdo, $fromCode, $toCode);
-        }
+        syncMergedTableMenuLocksInTx(
+            $pdo,
+            $fromCode,
+            $toCode,
+            $targetOrderId,
+            $menuCheck['from_lock'],
+            $menuCheck['to_lock']
+        );
 
         if ($ownTx) {
             $pdo->commit();

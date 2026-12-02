@@ -141,6 +141,25 @@
     background: #ffedd5;
 }
 
+.am-status-stale {
+    color: #9a3412;
+    background: #fef3c7;
+    border: 1px solid #f59e0b;
+}
+
+.am-missed-card {
+    border-color: #fcd34d;
+    background: #fffbeb;
+}
+
+.am-method-tag.is-missed {
+    color: #b45309;
+    background: #fef3c7;
+    padding: 2px 6px;
+    border-radius: 6px;
+    font-weight: 600;
+}
+
 .am-filters {
     display: flex;
     align-items: flex-end;

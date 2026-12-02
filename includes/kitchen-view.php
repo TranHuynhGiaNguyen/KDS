@@ -39,10 +39,15 @@ function renderKitchenTableCard(array $table): string
 {
   ob_start();
 ?>
-  <article class="kitchen-card kds-table-card urgency-<?= $table['urgency'] ?>" data-kds-table="<?= escapeHtml($table['table']) ?>">
+  <article class="kitchen-card kds-table-card urgency-<?= $table['urgency'] ?>" data-kds-table="<?= escapeHtml($table['table']) ?>"<?= !empty($table['is_paid']) ? ' data-kds-paid="1"' : '' ?>>
     <div class="kitchen-card-head">
       <div class="card-meta-left">
-        <div class="card-table-title"><b>Bàn <?= escapeHtml($table['table']) ?></b></div>
+        <div class="card-table-title">
+          <b>Bàn <?= escapeHtml($table['table']) ?></b>
+          <?php if (!empty($table['is_paid'])): ?>
+            <span class="kds-paid-badge" title="Bàn đã thanh toán, bếp vẫn cần hoàn tất và bấm In phiếu bếp">Đã TT</span>
+          <?php endif; ?>
+        </div>
         <div class="card-time-row">
           <span class="time-created"><?= escapeHtml($table['time']) ?></span>
           <?php if ($table['has_pending']): ?>

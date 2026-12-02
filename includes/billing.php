@@ -15,10 +15,17 @@
 const DISCOUNT_NONE    = 'none';
 const DISCOUNT_PERCENT = 'percent';
 const DISCOUNT_AMOUNT  = 'amount';
+const VOUCHER_MAX_PERCENT    = 50;
+const VOUCHER_MAX_BILL_RATIO = 0.50;
 
 const VN_BILLING_TIMEZONE = 'Asia/Ho_Chi_Minh';
 const VN_VAT_ALLOWED_BPS = [0, 500, 800, 1000]; // 0%, 5%, 8%, 10%
 const VN_VAT_REDUCTION_DEADLINE = '2026-12-31';
+
+/** Trần giảm giá tối đa (50% tạm tính hóa đơn) khi áp dụng voucher. */
+function calculateVoucherBillCap(int $subtotal): int {
+    return max(0, (int) floor($subtotal * VOUCHER_MAX_BILL_RATIO));
+}
 
 /**
  * Kiểm tra thuế suất VAT có hợp lệ theo quy định hiện hành tại Việt Nam (0%, 5%, 8%, 10%).
@@ -112,9 +119,15 @@ function calculateBill(array $items, array $discount = [], ?array $config = null
     $lines    = buildBillLines($items, $config['excluded_statuses'] ?? ['cancelled']);
     $subtotal = array_sum(array_column($lines, 'amount'));
 
-    $discountType   = $discount['type'] ?? DISCOUNT_NONE;
-    $discountValue  = (int) ($discount['value'] ?? 0);
-    $discountAmount = calculateDiscountAmount($subtotal, $discountType, $discountValue);
+    $discountType      = $discount['type'] ?? DISCOUNT_NONE;
+    $discountValue     = (int) ($discount['value'] ?? 0);
+    $voucherCode       = !empty($discount['voucher_code']) ? strtoupper(trim((string) $discount['voucher_code'])) : null;
+    $isVoucher         = $voucherCode !== null && $voucherCode !== '';
+    $maxDiscountAmount = max(0, (int) ($discount['max_discount_amount'] ?? 0));
+    $rawDiscountAmount = calculateDiscountAmount($subtotal, $discountType, $discountValue, 0, false);
+    $discountAmount    = calculateDiscountAmount($subtotal, $discountType, $discountValue, $maxDiscountAmount, $isVoucher);
+    $voucherCapAmount  = $isVoucher ? calculateVoucherBillCap($subtotal) : null;
+    $cappedBy50        = $isVoucher && $voucherCapAmount !== null && $discountAmount < $rawDiscountAmount && $discountAmount >= $voucherCapAmount;
 
     $afterDiscount = $subtotal - $discountAmount;
     $serviceFee    = roundMoney($afterDiscount * $serviceRate);
@@ -122,17 +135,20 @@ function calculateBill(array $items, array $discount = [], ?array $config = null
     $vat           = roundMoney($taxable * $vatRate);
 
     return [
-        'lines'           => $lines,
-        'subtotal'        => $subtotal,
-        'discount_type'   => $discountType,
-        'discount_value'  => $discountType === DISCOUNT_NONE ? 0 : $discountValue,
-        'discount_amount' => $discountAmount,
-        'voucher_code'    => !empty($discount['voucher_code']) ? strtoupper(trim($discount['voucher_code'])) : null,
-        'service_fee'     => $serviceFee,
-        'vat'             => $vat,
-        'total'           => $taxable + $vat,
-        'vat_rate'        => $vatRate,
-        'service_rate'    => $serviceRate,
+        'lines'                 => $lines,
+        'subtotal'              => $subtotal,
+        'discount_type'         => $discountType,
+        'discount_value'        => $discountType === DISCOUNT_NONE ? 0 : $discountValue,
+        'discount_amount'       => $discountAmount,
+        'voucher_code'          => $voucherCode,
+        'max_discount_amount'   => $maxDiscountAmount,
+        'voucher_cap_amount'    => $voucherCapAmount,
+        'voucher_capped_by_50'  => $cappedBy50,
+        'service_fee'           => $serviceFee,
+        'vat'                   => $vat,
+        'total'                 => $taxable + $vat,
+        'vat_rate'              => $vatRate,
+        'service_rate'          => $serviceRate,
     ];
 }
 
@@ -160,8 +176,8 @@ function buildBillLines(array $items, array $excludedStatuses): array {
     return $lines;
 }
 
-/** Số tiền giảm thực tế, không vượt tạm tính. */
-function calculateDiscountAmount(int $subtotal, string $type, int $value): int {
+/** Số tiền giảm thực tế, không vượt tạm tính (và không vượt 50% hóa đơn nếu dùng voucher). */
+function calculateDiscountAmount(int $subtotal, string $type, int $value, int $maxDiscountAmount = 0, bool $isVoucher = false): int {
     switch ($type) {
         case DISCOUNT_NONE:
             return 0;
@@ -169,12 +185,27 @@ function calculateDiscountAmount(int $subtotal, string $type, int $value): int {
             if ($value < 0 || $value > 100) {
                 throw new InvalidArgumentException('Phần trăm giảm giá phải từ 0 đến 100.');
             }
-            return roundMoney($subtotal * $value / 100);
+            $effectivePercent = $isVoucher ? min($value, VOUCHER_MAX_PERCENT) : $value;
+            $amount = roundMoney($subtotal * $effectivePercent / 100);
+            if ($maxDiscountAmount > 0) {
+                $amount = min($amount, $maxDiscountAmount);
+            }
+            if ($isVoucher) {
+                $amount = min($amount, calculateVoucherBillCap($subtotal));
+            }
+            return $amount;
         case DISCOUNT_AMOUNT:
             if ($value < 0) {
                 throw new InvalidArgumentException('Số tiền giảm giá không được âm.');
             }
-            return min($value, $subtotal);
+            $amount = min($value, $subtotal);
+            if ($maxDiscountAmount > 0) {
+                $amount = min($amount, $maxDiscountAmount);
+            }
+            if ($isVoucher) {
+                $amount = min($amount, calculateVoucherBillCap($subtotal));
+            }
+            return $amount;
         default:
             throw new InvalidArgumentException('Loại giảm giá không hợp lệ: ' . $type);
     }

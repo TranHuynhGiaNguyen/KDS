@@ -156,9 +156,9 @@ function closeTableMenuLockInTx(PDO $pdo, string $tableCode): void
 }
 
 /**
- * Chuyển khóa menu sang bàn đích khi nghiệp vụ Chuyển bàn chạy trong transaction.
+ * Chuyển khóa menu sang bàn đích khi nghiệp vụ Chuyển bàn / Gộp bàn chạy trong transaction.
  */
-function transferTableMenuLockInTx(PDO $pdo, string $fromCode, string $toCode): void
+function transferTableMenuLockInTx(PDO $pdo, string $fromCode, string $toCode, ?int $targetOrderId = null): void
 {
     $fromCode = strtoupper(trim($fromCode));
     $toCode   = strtoupper(trim($toCode));
@@ -181,13 +181,281 @@ function transferTableMenuLockInTx(PDO $pdo, string $fromCode, string $toCode): 
             WHERE `table_code` = :to_code AND `status` = 'locked'
         ")->execute([':to_code' => $toCode]);
 
-        $pdo->prepare("
-            UPDATE `table_menu_locks`
-            SET `table_code` = :to_code
-            WHERE `table_code` = :from_code AND `status` = 'locked'
-        ")->execute([':to_code' => $toCode, ':from_code' => $fromCode]);
+        if ($targetOrderId !== null && $targetOrderId > 0) {
+            $pdo->prepare("
+                UPDATE `table_menu_locks`
+                SET `table_code` = :to_code, `order_id` = :oid
+                WHERE `table_code` = :from_code AND `status` = 'locked'
+            ")->execute([':to_code' => $toCode, ':oid' => $targetOrderId, ':from_code' => $fromCode]);
+        } else {
+            $pdo->prepare("
+                UPDATE `table_menu_locks`
+                SET `table_code` = :to_code
+                WHERE `table_code` = :from_code AND `status` = 'locked'
+            ")->execute([':to_code' => $toCode, ':from_code' => $fromCode]);
+        }
     } catch (PDOException $e) {
         // Bỏ qua nếu bảng chưa được tạo trên DB
+    }
+}
+
+/**
+ * Lấy và khóa hàng khóa menu đang hoạt động của 1 bàn bên trong transaction.
+ */
+function lockActiveTableMenuRowInTx(PDO $pdo, string $tableCode): ?array
+{
+    $code = strtoupper(trim($tableCode));
+    if ($code === '') {
+        return null;
+    }
+
+    if ($pdo->inTransaction()) {
+        if ($pdo->query("SHOW TABLES LIKE 'table_menu_locks'")->fetchColumn() === false) {
+            return null;
+        }
+    } else {
+        ensureTableMenuLocksSchema($pdo);
+    }
+
+    $sql = "SELECT * FROM `table_menu_locks` WHERE `table_code` = :code AND `status` = 'locked' ORDER BY `id` DESC LIMIT 1";
+    if ($pdo->inTransaction()) {
+        $sql .= ' FOR UPDATE';
+    }
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute([':code' => $code]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    return $row ?: null;
+}
+
+/**
+ * Kiểm tra danh sách đơn có chứa vé Buffet hoặc món Buffet 0đ đang hiệu lực hay không.
+ */
+function ordersContainBuffetItemsInTx(PDO $pdo, array $orderIds): bool
+{
+    $cleanIds = array_values(array_unique(array_filter(array_map('intval', $orderIds), static fn(int $id): bool => $id > 0)));
+    if ($cleanIds === []) {
+        return false;
+    }
+
+    $ph = implode(', ', array_fill(0, count($cleanIds), '?'));
+    $hasPkgTable = $pdo->query("SHOW TABLES LIKE 'buffet_packages'")->fetchColumn() !== false;
+
+    $sql = "SELECT 1 FROM `order_items` oi WHERE oi.`order_id` IN ($ph) AND oi.`status` <> 'cancelled' AND (oi.`note` LIKE 'Vé Buffet%'";
+    if ($hasPkgTable) {
+        $sql .= " OR EXISTS (SELECT 1 FROM `buffet_packages` bp WHERE oi.`item_name` = CONCAT('Vé ', bp.`name`) OR oi.`item_name` = bp.`name`)";
+    }
+    $sql .= " OR EXISTS (SELECT 1 FROM `dishes` d WHERE d.`name` = oi.`item_name` AND d.`menu_type` = 'buffet' AND d.`price` <= 0)";
+    $sql .= ') LIMIT 1';
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($cleanIds);
+    return $stmt->fetchColumn() !== false;
+}
+
+/**
+ * Kiểm tra danh sách đơn (chưa khóa menu) có chứa món/vé thuộc gói Buffet khác với gói mục tiêu hay không.
+ */
+function ordersConflictWithBuffetPackageInTx(PDO $pdo, array $orderIds, int $targetPackageId): bool
+{
+    if ($targetPackageId <= 0) {
+        return false;
+    }
+    $cleanIds = array_values(array_unique(array_filter(array_map('intval', $orderIds), static fn(int $id): bool => $id > 0)));
+    if ($cleanIds === []) {
+        return false;
+    }
+
+    $ph = implode(', ', array_fill(0, count($cleanIds), '?'));
+    $hasPkgTable = $pdo->query("SHOW TABLES LIKE 'buffet_packages'")->fetchColumn() !== false;
+    if ($hasPkgTable) {
+        $stmtPkg = $pdo->prepare("
+            SELECT 1 FROM `order_items` oi
+            INNER JOIN `buffet_packages` bp
+                ON (oi.`item_name` = CONCAT('Vé ', bp.`name`) OR oi.`item_name` = bp.`name`)
+            WHERE oi.`order_id` IN ($ph)
+              AND oi.`status` <> 'cancelled'
+              AND bp.`id` <> ?
+            LIMIT 1
+        ");
+        $stmtPkg->execute(array_merge($cleanIds, [$targetPackageId]));
+        if ($stmtPkg->fetchColumn() !== false) {
+            return true;
+        }
+    }
+
+    $stmtDish = $pdo->prepare("
+        SELECT 1 FROM `order_items` oi
+        INNER JOIN `dishes` d ON d.`name` = oi.`item_name`
+        WHERE oi.`order_id` IN ($ph)
+          AND oi.`status` <> 'cancelled'
+          AND d.`menu_type` = 'buffet'
+          AND COALESCE(d.`buffet_package_id`, 0) > 0
+          AND d.`buffet_package_id` <> ?
+        LIMIT 1
+    ");
+    $stmtDish->execute(array_merge($cleanIds, [$targetPackageId]));
+    return $stmtDish->fetchColumn() !== false;
+}
+
+/**
+ * Gộp các dòng vé Buffet giống nhau (cùng tên + đơn giá) trong 1 đơn sau khi gộp bàn để bill gọn và ticket_qty đồng nhất.
+ */
+function consolidateBuffetTicketItemsInTx(PDO $pdo, int $orderId): void
+{
+    if ($orderId <= 0) {
+        return;
+    }
+
+    $stmt = $pdo->prepare("
+        SELECT `id`, `item_name`, `unit_price`, `qty`
+        FROM `order_items`
+        WHERE `order_id` = ?
+          AND `status` = 'done'
+          AND `note` LIKE 'Vé Buffet%'
+        ORDER BY `id` ASC
+        FOR UPDATE
+    ");
+    $stmt->execute([$orderId]);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if (count($rows) <= 1) {
+        return;
+    }
+
+    $groups = [];
+    foreach ($rows as $row) {
+        $key = $row['item_name'] . '|' . (int) $row['unit_price'];
+        $groups[$key][] = $row;
+    }
+
+    foreach ($groups as $items) {
+        if (count($items) <= 1) {
+            continue;
+        }
+        $keepId   = (int) $items[0]['id'];
+        $totalQty = 0;
+        $delIds   = [];
+        foreach ($items as $idx => $it) {
+            $totalQty += max(0, (int) $it['qty']);
+            if ($idx > 0) {
+                $delIds[] = (int) $it['id'];
+            }
+        }
+        $pdo->prepare("UPDATE `order_items` SET `qty` = ? WHERE `id` = ?")->execute([$totalQty, $keepId]);
+        $ph = implode(', ', array_fill(0, count($delIds), '?'));
+        $pdo->prepare("DELETE FROM `order_items` WHERE `id` IN ($ph)")->execute($delIds);
+    }
+}
+
+/**
+ * Kiểm tra tương thích khóa menu (Buffet / Alacarte) trước khi thực hiện gộp bàn trong transaction.
+ */
+function validateAndLockMergeMenuInTx(
+    PDO $pdo,
+    string $fromCode,
+    string $toCode,
+    array $fromOrderIds,
+    array $toOrderIds
+): array {
+    $fromLock = lockActiveTableMenuRowInTx($pdo, $fromCode);
+    $toLock   = lockActiveTableMenuRowInTx($pdo, $toCode);
+
+    if ($fromLock !== null && $toLock !== null) {
+        $fromType = (string) ($fromLock['menu_type'] ?? '');
+        $toType   = (string) ($toLock['menu_type'] ?? '');
+        if ($fromType !== $toType) {
+            return [
+                'ok'      => false,
+                'message' => 'Không thể gộp bàn ' . $fromCode . ' (' . formatTableMenuLockLabel($fromLock) . ') vào bàn ' . $toCode . ' (' . formatTableMenuLockLabel($toLock) . ') vì khác loại thực đơn. Vui lòng đổi vé về cùng loại trước khi gộp.',
+            ];
+        }
+        if ($fromType === 'buffet' && (int) ($fromLock['buffet_package_id'] ?? 0) !== (int) ($toLock['buffet_package_id'] ?? 0)) {
+            return [
+                'ok'      => false,
+                'message' => 'Không thể gộp hai bàn đang dùng hai gói Buffet khác nhau (' . formatTableMenuLockLabel($fromLock) . ' và ' . formatTableMenuLockLabel($toLock) . '). Vui lòng đổi vé về cùng một gói trước khi gộp.',
+            ];
+        }
+    } elseif ($fromLock !== null && $toLock === null) {
+        $fromType = (string) ($fromLock['menu_type'] ?? '');
+        if ($fromType === 'alacarte' && ordersContainBuffetItemsInTx($pdo, $toOrderIds)) {
+            return [
+                'ok'      => false,
+                'message' => 'Không thể gộp bàn Alacarte ' . $fromCode . ' vào bàn ' . $toCode . ' vì bàn đích đang có vé/món Buffet.',
+            ];
+        }
+        if ($fromType === 'buffet' && ordersConflictWithBuffetPackageInTx($pdo, $toOrderIds, (int) ($fromLock['buffet_package_id'] ?? 0))) {
+            return [
+                'ok'      => false,
+                'message' => 'Không thể gộp bàn ' . $fromCode . ' (' . formatTableMenuLockLabel($fromLock) . ') vào bàn ' . $toCode . ' vì bàn đích đang có món thuộc gói Buffet khác.',
+            ];
+        }
+    } elseif ($fromLock === null && $toLock !== null) {
+        $toType = (string) ($toLock['menu_type'] ?? '');
+        if ($toType === 'alacarte' && ordersContainBuffetItemsInTx($pdo, $fromOrderIds)) {
+            return [
+                'ok'      => false,
+                'message' => 'Không thể gộp bàn ' . $fromCode . ' vào bàn ' . $toCode . ' (đang khóa Menu gọi món Alacarte) vì bàn nguồn có vé/món Buffet 0đ.',
+            ];
+        }
+        if ($toType === 'buffet' && ordersConflictWithBuffetPackageInTx($pdo, $fromOrderIds, (int) ($toLock['buffet_package_id'] ?? 0))) {
+            return [
+                'ok'      => false,
+                'message' => 'Không thể gộp bàn ' . $fromCode . ' vào bàn ' . $toCode . ' (' . formatTableMenuLockLabel($toLock) . ') vì bàn nguồn có món thuộc gói Buffet khác.',
+            ];
+        }
+    }
+
+    return [
+        'ok'        => true,
+        'from_lock' => $fromLock,
+        'to_lock'   => $toLock,
+    ];
+}
+
+/**
+ * Đồng bộ khóa menu và cộng dồn số lượng vé Buffet sau khi order_items đã gộp về bàn đích.
+ */
+function syncMergedTableMenuLocksInTx(
+    PDO $pdo,
+    string $fromCode,
+    string $toCode,
+    ?int $targetOrderId,
+    ?array $fromLock,
+    ?array $toLock
+): void {
+    if ($targetOrderId !== null && $targetOrderId > 0) {
+        $activeMenuType = $toLock['menu_type'] ?? ($fromLock['menu_type'] ?? '');
+        if ($activeMenuType === 'buffet') {
+            consolidateBuffetTicketItemsInTx($pdo, $targetOrderId);
+        }
+    }
+
+    if ($toLock !== null) {
+        closeTableMenuLockInTx($pdo, $fromCode);
+        if (($toLock['menu_type'] ?? '') === 'buffet') {
+            $itemQty = ($targetOrderId !== null && $targetOrderId > 0)
+                ? countActiveBuffetTicketQty($pdo, $targetOrderId)
+                : 0;
+            $lockSum = max(0, (int) ($toLock['ticket_qty'] ?? 0))
+                + (($fromLock !== null && ($fromLock['menu_type'] ?? '') === 'buffet')
+                    ? max(0, (int) ($fromLock['ticket_qty'] ?? 0))
+                    : 0);
+            $mergedQty = $itemQty > 0 ? $itemQty : $lockSum;
+
+            $pdo->prepare("UPDATE `table_menu_locks` SET `order_id` = COALESCE(?, `order_id`), `ticket_qty` = ? WHERE `id` = ?")
+                ->execute([$targetOrderId, $mergedQty, (int) $toLock['id']]);
+        } elseif ($targetOrderId !== null && $targetOrderId > 0) {
+            $pdo->prepare("UPDATE `table_menu_locks` SET `order_id` = ? WHERE `id` = ?")
+                ->execute([$targetOrderId, (int) $toLock['id']]);
+        }
+    } elseif ($fromLock !== null) {
+        transferTableMenuLockInTx($pdo, $fromCode, $toCode, $targetOrderId);
+        if (($fromLock['menu_type'] ?? '') === 'buffet' && $targetOrderId !== null && $targetOrderId > 0) {
+            $itemQty = countActiveBuffetTicketQty($pdo, $targetOrderId);
+            if ($itemQty > 0) {
+                $pdo->prepare("UPDATE `table_menu_locks` SET `ticket_qty` = ? WHERE `table_code` = ? AND `status` = 'locked'")
+                    ->execute([$itemQty, $toCode]);
+            }
+        }
     }
 }
 
@@ -306,6 +574,47 @@ function cancelActiveBuffetTicketItemsInTx(PDO $pdo, int $orderId): int
                      OR `order_items`.`item_name` = bp.`name`
               )
           )
+    ");
+    $stmt->execute([$nowDb, $orderId]);
+    return $stmt->rowCount();
+}
+
+/**
+ * Hủy các món Buffet giá 0đ đã gọi trước đó khi Quản lý chuyển sang Alacarte, mở khóa menu hoặc đổi sang gói Buffet khác.
+ */
+function cancelActiveBuffetDishesInTx(PDO $pdo, int $orderId, int $keepPackageId = 0): int
+{
+    if ($orderId <= 0) {
+        return 0;
+    }
+
+    $nowDb = currentTimeForDb();
+    if ($keepPackageId > 0) {
+        $stmt = $pdo->prepare("
+            UPDATE `order_items` oi
+            INNER JOIN `dishes` d ON d.`name` = oi.`item_name`
+            SET oi.`status` = 'cancelled', oi.`cancelled_at` = ?
+            WHERE oi.`order_id` = ?
+              AND oi.`status` <> 'cancelled'
+              AND oi.`unit_price` <= 0
+              AND COALESCE(oi.`note`, '') NOT LIKE 'Vé Buffet%'
+              AND d.`menu_type` = 'buffet'
+              AND COALESCE(d.`buffet_package_id`, 0) > 0
+              AND d.`buffet_package_id` <> ?
+        ");
+        $stmt->execute([$nowDb, $orderId, $keepPackageId]);
+        return $stmt->rowCount();
+    }
+
+    $stmt = $pdo->prepare("
+        UPDATE `order_items` oi
+        INNER JOIN `dishes` d ON d.`name` = oi.`item_name`
+        SET oi.`status` = 'cancelled', oi.`cancelled_at` = ?
+        WHERE oi.`order_id` = ?
+          AND oi.`status` <> 'cancelled'
+          AND oi.`unit_price` <= 0
+          AND COALESCE(oi.`note`, '') NOT LIKE 'Vé Buffet%'
+          AND d.`menu_type` = 'buffet'
     ");
     $stmt->execute([$nowDb, $orderId]);
     return $stmt->rowCount();
@@ -606,8 +915,11 @@ function changeTableMenuByManager(
         $foundOrderId = $openOrderStmt->fetchColumn();
         $orderId = $foundOrderId !== false ? (int) $foundOrderId : null;
 
+        $cancelledBuffetDishes = 0;
         if ($orderId !== null) {
             cancelActiveBuffetTicketItemsInTx($pdo, $orderId);
+            $keepPkgId = ($targetMenuType === 'buffet' && $package !== null) ? (int) $package['id'] : 0;
+            $cancelledBuffetDishes = cancelActiveBuffetDishesInTx($pdo, $orderId, $keepPkgId);
         }
 
         $pdo->prepare("
@@ -616,15 +928,20 @@ function changeTableMenuByManager(
             WHERE `table_code` = :code AND `status` = 'locked'
         ")->execute([':code' => $code]);
 
+        $cancelledNote = $cancelledBuffetDishes > 0
+            ? ' (đã tự động hủy ' . $cancelledBuffetDishes . ' món Buffet 0đ đã gọi trước đó)'
+            : '';
+
         if ($targetMenuType === 'unlock') {
             if ($ownTx) {
                 $pdo->commit();
             }
             return [
-                'success' => true,
-                'code'    => 200,
-                'lock'    => null,
-                'message' => 'Đã mở khóa menu Bàn ' . $code . '. Khách hàng có thể chọn lại thực đơn.',
+                'success'               => true,
+                'code'                  => 200,
+                'lock'                  => null,
+                'cancelled_buffet_dishes' => $cancelledBuffetDishes,
+                'message'               => 'Đã mở khóa menu Bàn ' . $code . '. Khách hàng có thể chọn lại thực đơn' . $cancelledNote . '.',
             ];
         }
 
@@ -665,10 +982,11 @@ function changeTableMenuByManager(
 
         $freshLock = getActiveTableMenuLock($pdo, $code);
         return [
-            'success' => true,
-            'code'    => 200,
-            'lock'    => serializeTableMenuLock($freshLock),
-            'message' => 'Đã đổi vé/menu Bàn ' . $code . ' sang ' . formatTableMenuLockLabel($freshLock) . '!',
+            'success'               => true,
+            'code'                  => 200,
+            'lock'                  => serializeTableMenuLock($freshLock),
+            'cancelled_buffet_dishes' => $cancelledBuffetDishes,
+            'message'               => 'Đã đổi vé/menu Bàn ' . $code . ' sang ' . formatTableMenuLockLabel($freshLock) . $cancelledNote . '!',
         ];
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {

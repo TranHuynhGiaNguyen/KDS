@@ -14,12 +14,14 @@
  */
 
 return [
-    'name'       => 'SMARTDINE RESTAURANT',
-    'address'    => '123 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh',
-    'phone'      => '0900 000 000',
-    'public_url' => getenv('APP_PUBLIC_URL') ?: '',
-    'payment_qr' => 'assets/images/payment-qr.svg',
-    'bank'       => [
+    'name'          => 'NTKRestaurant',
+    'address'       => '02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh',
+    'phone'         => '0777815075',
+    'email'         => 'trangianguyen123@gmail.com',
+    'opening_hours' => '10:00 – 22:00',
+    'public_url'    => getenv('APP_PUBLIC_URL') ?: '',
+    'payment_qr'    => 'assets/images/payment-qr.svg',
+    'bank'          => [
         'bin'          => '970415',
         'name'         => 'VietinBank',
         'account_no'   => '109881125028',

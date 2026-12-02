@@ -357,13 +357,29 @@ function processPaymentWebhookEvent(PDO $pdo, array $event): array
     $intentStmt->execute([$orderId]);
     $intent = $intentStmt->fetch(PDO::FETCH_ASSOC);
 
+    $items = fetchOrderItemsById($pdo, $orderId);
     $discount = [
         'type'         => $intent['discount_type'] ?? DISCOUNT_NONE,
         'value'        => (int) ($intent['discount_value'] ?? 0),
         'voucher_code' => !empty($intent['voucher_code']) ? (string) $intent['voucher_code'] : null,
     ];
+    if (!empty($discount['voucher_code'])) {
+        require_once __DIR__ . '/vouchers.php';
+        $preLines    = buildBillLines($items, getBillingConfig()['excluded_statuses'] ?? ['cancelled']);
+        $preSubtotal = array_sum(array_column($preLines, 'amount'));
+        $vCheck      = validateVoucher((string) $discount['voucher_code'], $preSubtotal, $pdo);
+        if (!empty($vCheck['valid'])) {
+            $discount = [
+                'type'                => $vCheck['discount_type'],
+                'value'               => (int) $vCheck['discount_value'],
+                'max_discount_amount' => (int) ($vCheck['max_discount_amount'] ?? 0),
+                'voucher_code'        => $vCheck['code'],
+            ];
+        } else {
+            $discount = ['type' => DISCOUNT_NONE, 'value' => 0, 'voucher_code' => null];
+        }
+    }
 
-    $items = fetchOrderItemsById($pdo, $orderId);
     try {
         $bill = calculateBill($items, $discount);
     } catch (Throwable $e) {

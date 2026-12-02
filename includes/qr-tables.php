@@ -365,3 +365,212 @@ function resolvePendingStaffCalls(PDO $pdo, string $tableCode): void
         WHERE `table_code` = :code AND `status` = 'pending'
     ")->execute([':code' => $code]);
 }
+
+/**
+ * Đảm bảo bảng `qr_table_sessions` và các cột phiên QR tồn tại (chỉ chạy ngoài transaction).
+ */
+function ensureQrTableSessionsSchema(PDO $pdo): void
+{
+    static $ensuredKeys = [];
+
+    if ($pdo->inTransaction()) {
+        return;
+    }
+
+    try {
+        $dbName = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+    } catch (Throwable $e) {
+        $dbName = '';
+    }
+
+    $cacheKey = $dbName . '#' . spl_object_id($pdo);
+    if (isset($ensuredKeys[$cacheKey])) {
+        return;
+    }
+
+    ensureQrTableCodesSchema($pdo);
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `qr_table_sessions` (
+            `id` BIGINT(20) UNSIGNED NOT NULL AUTO_INCREMENT,
+            `table_code` VARCHAR(20) NOT NULL,
+            `status` ENUM('open', 'closed') NOT NULL DEFAULT 'open',
+            `active_slot` TINYINT(3) UNSIGNED DEFAULT 1,
+            `session_token` VARCHAR(64) DEFAULT NULL,
+            `close_reason` VARCHAR(40) DEFAULT NULL,
+            `moved_to_table` VARCHAR(20) DEFAULT NULL,
+            `opened_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `closed_at` TIMESTAMP NULL DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_active_table` (`table_code`, `active_slot`),
+            KEY `idx_qr_sess_token` (`session_token`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $cols = $pdo->query("SHOW COLUMNS FROM `qr_table_sessions`")->fetchAll(PDO::FETCH_COLUMN);
+    if (!in_array('session_token', $cols, true)) {
+        $pdo->exec("ALTER TABLE `qr_table_sessions` ADD COLUMN `session_token` VARCHAR(64) DEFAULT NULL AFTER `active_slot`, ADD INDEX `idx_qr_sess_token` (`session_token`)");
+    }
+    if (!in_array('close_reason', $cols, true)) {
+        $pdo->exec("ALTER TABLE `qr_table_sessions` ADD COLUMN `close_reason` VARCHAR(40) DEFAULT NULL AFTER `session_token`");
+    }
+    if (!in_array('moved_to_table', $cols, true)) {
+        $pdo->exec("ALTER TABLE `qr_table_sessions` ADD COLUMN `moved_to_table` VARCHAR(20) DEFAULT NULL AFTER `close_reason`");
+    }
+
+    $ensuredKeys[$cacheKey] = true;
+}
+
+/**
+ * Lấy hoặc khởi tạo phiên QR đang mở cho 1 bàn (mỗi lần quét QR mở mới khi chưa có phiên open).
+ */
+function getOrOpenQrTableSession(PDO $pdo, string $tableCode): ?array
+{
+    $code = strtoupper(trim($tableCode));
+    if ($code === '') {
+        return null;
+    }
+
+    ensureQrTableSessionsSchema($pdo);
+    getOrCreateTableQrCode($pdo, $code);
+
+    $sel = $pdo->prepare("SELECT * FROM `qr_table_sessions` WHERE `table_code` = :code AND `status` = 'open' ORDER BY `id` DESC LIMIT 1");
+    $sel->execute([':code' => $code]);
+    $row = $sel->fetch(PDO::FETCH_ASSOC);
+
+    if ($row) {
+        if (empty($row['session_token'])) {
+            $token = bin2hex(random_bytes(16));
+            $pdo->prepare("UPDATE `qr_table_sessions` SET `session_token` = ? WHERE `id` = ?")->execute([$token, (int) $row['id']]);
+            $row['session_token'] = $token;
+        }
+        return $row;
+    }
+
+    $token = bin2hex(random_bytes(16));
+    $ins = $pdo->prepare("
+        INSERT INTO `qr_table_sessions` (`table_code`, `status`, `active_slot`, `session_token`)
+        VALUES (:code, 'open', 1, :tok)
+        ON DUPLICATE KEY UPDATE
+            `session_token` = COALESCE(`session_token`, VALUES(`session_token`))
+    ");
+    $ins->execute([':code' => $code, ':tok' => $token]);
+
+    $sel->execute([':code' => $code]);
+    return $sel->fetch(PDO::FETCH_ASSOC) ?: null;
+}
+
+/**
+ * Đóng ngay lập tức phiên QR đang mở của bàn (khi thanh toán, trả bàn, chuyển bàn hoặc gộp bàn).
+ */
+function closeQrTableSessionInTx(PDO $pdo, string $tableCode, string $reason = 'closed', string $movedTo = ''): void
+{
+    $code = strtoupper(trim($tableCode));
+    $moved = strtoupper(trim($movedTo));
+    if ($code === '') {
+        return;
+    }
+
+    try {
+        if ($pdo->inTransaction()) {
+            if ($pdo->query("SHOW TABLES LIKE 'qr_table_sessions'")->fetchColumn() === false) {
+                return;
+            }
+        } else {
+            ensureQrTableSessionsSchema($pdo);
+        }
+
+        $hasMetaCols = $pdo->query("SHOW COLUMNS FROM `qr_table_sessions` LIKE 'close_reason'")->fetchColumn() !== false;
+        if ($hasMetaCols) {
+            $pdo->prepare("
+                UPDATE `qr_table_sessions`
+                SET `status` = 'closed',
+                    `active_slot` = NULL,
+                    `closed_at` = NOW(),
+                    `close_reason` = :reason,
+                    `moved_to_table` = :moved
+                WHERE `table_code` = :code AND `status` = 'open'
+            ")->execute([
+                ':reason' => $reason,
+                ':moved'  => $moved !== '' ? $moved : null,
+                ':code'   => $code,
+            ]);
+        } else {
+            $pdo->prepare("
+                UPDATE `qr_table_sessions`
+                SET `status` = 'closed', `active_slot` = NULL, `closed_at` = NOW()
+                WHERE `table_code` = :code AND `status` = 'open'
+            ")->execute([':code' => $code]);
+        }
+    } catch (PDOException $e) {
+        error_log('closeQrTableSessionInTx: ' . $e->getMessage());
+    }
+}
+
+/**
+ * Kiểm tra phiên web QR của khách có còn hiệu lực hay đã kết thúc (do chuyển/gộp bàn, trả bàn hoặc đã thanh toán).
+ */
+function validateClientQrSession(PDO $pdo, string $tableCode, string $sessionToken, bool $isMutation = false): array
+{
+    $code  = strtoupper(trim($tableCode));
+    $token = trim($sessionToken);
+    if ($token === '') {
+        return ['valid' => true];
+    }
+
+    ensureQrTableSessionsSchema($pdo);
+
+    $stmt = $pdo->prepare("
+        SELECT `status`, `close_reason`, `moved_to_table`
+        FROM `qr_table_sessions`
+        WHERE `table_code` = :code AND `session_token` = :tok
+        ORDER BY `id` DESC
+        LIMIT 1
+    ");
+    $stmt->execute([':code' => $code, ':tok' => $token]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$row) {
+        return [
+            'valid'          => false,
+            'session_ended'  => true,
+            'close_reason'   => 'invalid',
+            'moved_to_table' => '',
+            'message'        => 'Phiên QR bàn ' . $code . ' không còn hiệu lực. Vui lòng quét lại mã QR mới tại bàn!',
+        ];
+    }
+
+    if (($row['status'] ?? '') === 'closed') {
+        $reason  = (string) ($row['close_reason'] ?? 'closed');
+        $movedTo = trim((string) ($row['moved_to_table'] ?? ''));
+
+        // Nếu vừa thanh toán xong và đang GET state -> cho phép tải receipt đánh giá, nhưng CHẶN mọi POST gọi món mới
+        if ($reason === 'paid' && !$isMutation) {
+            return ['valid' => true, 'paid_closed' => true];
+        }
+
+        if ($reason === 'transferred') {
+            $msg = $movedTo !== ''
+                ? "Bàn {$code} đã được chuyển sang Bàn {$movedTo}. Phiên cũ đã kết thúc ngay lập tức — vui lòng quét mã QR mới tại Bàn {$movedTo} để tiếp tục gọi món."
+                : "Bàn {$code} đã được chuyển bàn. Phiên cũ đã kết thúc — vui lòng quét lại mã QR mới tại bàn mới.";
+        } elseif ($reason === 'merged') {
+            $msg = $movedTo !== ''
+                ? "Bàn {$code} đã được gộp sang Bàn {$movedTo}. Phiên cũ đã kết thúc — vui lòng quét mã QR mới tại Bàn {$movedTo} để tiếp tục gọi món."
+                : "Bàn {$code} đã được gộp bàn. Phiên cũ đã kết thúc — vui lòng quét lại mã QR mới tại bàn mới.";
+        } elseif ($reason === 'paid') {
+            $msg = "Bàn {$code} đã hoàn tất thanh toán. Vui lòng quét lại mã QR mới nếu bắt đầu lượt khách mới.";
+        } else {
+            $msg = "Phiên gọi món tại Bàn {$code} đã kết thúc. Vui lòng quét lại mã QR mới tại bàn để tiếp tục.";
+        }
+
+        return [
+            'valid'          => false,
+            'session_ended'  => true,
+            'close_reason'   => $reason,
+            'moved_to_table' => $movedTo,
+            'message'        => $msg,
+        ];
+    }
+
+    return ['valid' => true];
+}

@@ -70,9 +70,10 @@ function publicMenuLower($value)
     return strtolower($value);
 }
 
-$restaurantName = $restaurant['name'] ?? 'SmartDine';
-$restaurantAddress = $restaurant['address'] ?? '';
-$restaurantPhone = $restaurant['phone'] ?? '';
+$restaurantName = $restaurant['name'] ?? 'NTKRestaurant';
+$restaurantAddress = $restaurant['address'] ?? '02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh';
+$restaurantPhone = $restaurant['phone'] ?? '0777815075';
+$restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
 
 ?>
 
@@ -86,6 +87,9 @@ $restaurantPhone = $restaurant['phone'] ?? '';
     <title>
         Thực đơn | <?= htmlspecialchars($restaurantName, ENT_QUOTES, 'UTF-8') ?>
     </title>
+
+    <link rel="icon" type="image/png" href="<?= htmlspecialchars('../' . assetUrl('assets/images/ntk-favicon.png'), ENT_QUOTES, 'UTF-8') ?>">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
 
     <!-- Không nạp CSS của KDS hoặc Homepage tại đây -->
 
@@ -107,7 +111,8 @@ $restaurantPhone = $restaurant['phone'] ?? '';
             min-height: 100vh;
             background: #fff7ef;
             color: #181c26;
-            font-family: Arial, Helvetica, sans-serif;
+            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            -webkit-font-smoothing: antialiased;
         }
 
         .public-menu-page a {
@@ -123,8 +128,9 @@ $restaurantPhone = $restaurant['phone'] ?? '';
             top: 0;
             z-index: 1000;
             width: 100%;
-            background: rgba(255, 255, 255, .97);
-            border-bottom: 1px solid #e4e7ed;
+            background: linear-gradient(180deg, rgba(19, 23, 38, .98) 0%, rgba(19, 23, 38, .92) 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, .12);
+            box-shadow: 0 6px 24px rgba(19, 23, 38, .18);
             backdrop-filter: blur(12px);
         }
 
@@ -132,7 +138,7 @@ $restaurantPhone = $restaurant['phone'] ?? '';
             max-width: 1280px;
             min-height: 78px;
             margin: 0 auto;
-            padding: 0 24px;
+            padding: 8px 24px;
 
             display: flex;
             align-items: center;
@@ -141,29 +147,18 @@ $restaurantPhone = $restaurant['phone'] ?? '';
         }
 
         .public-brand {
-            display: flex;
+            display: inline-flex;
             align-items: center;
-            gap: 12px;
-            color: #181c26;
+            justify-content: flex-start;
+            flex-shrink: 0;
         }
 
-        .public-brand-icon {
-            width: 42px;
-            height: 42px;
-            border-radius: 12px;
-
-            display: flex;
-            align-items: center;
-            justify-content: center;
-
-            background: linear-gradient(135deg, #f47b08, #e06d04);
-            color: #fff;
-            font-weight: 800;
-        }
-
-        .public-brand-text {
-            font-size: 20px;
-            font-weight: 800;
+        .public-brand-logo-img {
+            height: 52px;
+            width: auto;
+            max-width: 145px;
+            display: block;
+            object-fit: contain;
         }
 
         .public-menu-nav {
@@ -173,14 +168,14 @@ $restaurantPhone = $restaurant['phone'] ?? '';
         }
 
         .public-menu-nav a {
-            color: #181c26;
+            color: rgba(255, 255, 255, .92);
             font-size: 14px;
             font-weight: 600;
             transition: color .2s ease;
         }
 
         .public-menu-nav a:hover {
-            color: #f47b08;
+            color: #ff9838;
         }
 
         .public-reservation-btn {
@@ -503,8 +498,8 @@ $restaurantPhone = $restaurant['phone'] ?? '';
                 padding: 0 15px;
             }
 
-            .public-brand-text {
-                font-size: 17px;
+            .public-brand-logo-img {
+                height: 42px;
             }
 
             .public-menu-nav {
@@ -553,9 +548,8 @@ $restaurantPhone = $restaurant['phone'] ?? '';
     <header class="public-menu-header">
         <div class="public-menu-header-inner">
 
-            <a class="public-brand" href="index.php">
-                <span class="public-brand-icon">SD</span>
-                <span class="public-brand-text">SmartDine</span>
+            <a class="public-brand" href="index.php" aria-label="<?= htmlspecialchars($restaurantName, ENT_QUOTES, 'UTF-8') ?>">
+                <img class="public-brand-logo-img" src="<?= htmlspecialchars('../' . assetUrl('assets/images/ntk-logo.png'), ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($restaurantName, ENT_QUOTES, 'UTF-8') ?>">
             </a>
 
             <nav class="public-menu-nav">
@@ -578,7 +572,7 @@ $restaurantPhone = $restaurant['phone'] ?? '';
 
     <section class="public-menu-hero">
 
-        <span class="eyebrow">THỰC ĐƠN SMARTDINE</span>
+        <span class="eyebrow">THỰC ĐƠN <?= htmlspecialchars(mb_strtoupper($restaurantName, 'UTF-8'), ENT_QUOTES, 'UTF-8') ?></span>
 
         <h1>Khám phá món ngon</h1>
 
@@ -751,14 +745,18 @@ $restaurantPhone = $restaurant['phone'] ?? '';
         </p>
 
         <?php if ($restaurantAddress !== ''): ?>
-            <p><?= htmlspecialchars($restaurantAddress, ENT_QUOTES, 'UTF-8') ?></p>
+            <p>Địa chỉ: <?= htmlspecialchars($restaurantAddress, ENT_QUOTES, 'UTF-8') ?></p>
         <?php endif; ?>
 
         <?php if ($restaurantPhone !== ''): ?>
-            <p><?= htmlspecialchars($restaurantPhone, ENT_QUOTES, 'UTF-8') ?></p>
+            <p>Điện thoại: <?= htmlspecialchars($restaurantPhone, ENT_QUOTES, 'UTF-8') ?></p>
         <?php endif; ?>
 
-        <p>10:00 – 22:00</p>
+        <?php if ($restaurantEmail !== ''): ?>
+            <p>Email: <?= htmlspecialchars($restaurantEmail, ENT_QUOTES, 'UTF-8') ?></p>
+        <?php endif; ?>
+
+        <p>Giờ mở cửa: <?= htmlspecialchars($restaurant['opening_hours'] ?? '10:00 – 22:00', ENT_QUOTES, 'UTF-8') ?></p>
 
     </footer>
 

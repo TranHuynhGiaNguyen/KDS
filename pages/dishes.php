@@ -22,6 +22,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $categoryId      = (int) ($_POST['category_id'] ?? 0);
         $menuType        = ($_POST['menu_type'] ?? '') === 'buffet' ? 'buffet' : 'alacarte';
         $buffetPackageId = ($menuType === 'buffet' && !empty($_POST['buffet_package_id'])) ? (int) $_POST['buffet_package_id'] : null;
+        $productId       = (!empty($_POST['product_id']) && (int) $_POST['product_id'] > 0) ? (int) $_POST['product_id'] : null;
         $price           = (float) ($_POST['price'] ?? 0);
         $imageUrl        = trim($_POST['image_url'] ?? '');
         $description     = trim($_POST['description'] ?? '');
@@ -50,6 +51,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     'category_id'       => $categoryId,
                     'menu_type'         => $menuType,
                     'buffet_package_id' => $buffetPackageId,
+                    'product_id'        => $productId,
                     'name'              => $name,
                     'price'             => $price,
                     'image'             => $finalImagePath,
@@ -78,6 +80,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $categoryId      = (int) ($_POST['category_id'] ?? 0);
         $menuType        = ($_POST['menu_type'] ?? '') === 'buffet' ? 'buffet' : 'alacarte';
         $buffetPackageId = ($menuType === 'buffet' && !empty($_POST['buffet_package_id'])) ? (int) $_POST['buffet_package_id'] : null;
+        $productId       = (!empty($_POST['product_id']) && (int) $_POST['product_id'] > 0) ? (int) $_POST['product_id'] : null;
         $price           = (float) ($_POST['price'] ?? 0);
         $imageUrl        = trim($_POST['image_url'] ?? '');
         $currentImage    = trim($_POST['current_image'] ?? '');
@@ -107,6 +110,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                     'category_id'       => $categoryId,
                     'menu_type'         => $menuType,
                     'buffet_package_id' => $buffetPackageId,
+                    'product_id'        => $productId,
                     'name'              => $name,
                     'price'             => $price,
                     'image'             => $finalImagePath,
@@ -313,9 +317,10 @@ $filterStation  = trim($_GET['station'] ?? '');
 $filterMenuType = trim($_GET['menu_type'] ?? '');
 $search         = trim($_GET['search'] ?? '');
 
-$allCategories      = getAllCategories();
-$allBuffetPackages  = getAllBuffetPackages();
-$allDishes          = getAllDishes($filterCategory, $filterStatus, $search, $filterStation, $filterMenuType);
+$allCategories         = getAllCategories();
+$allBuffetPackages     = getAllBuffetPackages();
+$allWarehouseProducts  = getAllWarehouseProductsForLink();
+$allDishes             = getAllDishes($filterCategory, $filterStatus, $search, $filterStation, $filterMenuType);
 $totalDishesCount = count($allDishes);
 $perPageDishes  = 10;
 $totalDishPages = max(1, (int) ceil($totalDishesCount / $perPageDishes));
@@ -564,6 +569,7 @@ $dishStats      = getDishStats();
                             data-category-id="<?= $dish['category_id'] ?>"
                             data-menu-type="<?= htmlspecialchars($dish['menu_type'] ?? 'alacarte') ?>"
                             data-buffet-package-id="<?= (int) ($dish['buffet_package_id'] ?? 0) ?>"
+                            data-product-id="<?= (int) ($dish['product_id'] ?? 0) ?>"
                             data-price="<?= (float)$dish['price'] ?>"
                             data-image="<?= htmlspecialchars($dish['image'] ?? '') ?>"
                             data-description="<?= htmlspecialchars($dish['description'] ?? '') ?>"
@@ -946,6 +952,19 @@ $dishStats      = getDishStats();
       </div>
 
       <div class="form-group">
+        <label>Liên kết sản phẩm Kho (Đối soát cuối ca)</label>
+        <select name="product_id" id="add-dish-product">
+          <option value="">-- Tự động khớp theo tên món --</option>
+          <?php foreach ($allWarehouseProducts as $wp): ?>
+            <option value="<?= (int) $wp['id'] ?>">
+              <?= htmlspecialchars($wp['name']) ?><?= !empty($wp['sku']) ? ' (' . htmlspecialchars($wp['sku']) . ')' : '' ?> — Tồn: <?= (int) $wp['quantity'] ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <small class="muted">Chọn sản phẩm trong Kho hàng nếu tên món trên Menu khác tên trong Kho.</small>
+      </div>
+
+      <div class="form-group">
         <label>Mô tả món ăn</label>
         <textarea name="description" rows="3" placeholder="Mô tả nguyên liệu, hương vị hấp dẫn giúp thực khách dễ lựa chọn..."></textarea>
       </div>
@@ -1078,6 +1097,19 @@ $dishStats      = getDishStats();
             <option value="hidden">Đang ẩn</option>
           </select>
         </div>
+      </div>
+
+      <div class="form-group">
+        <label>Liên kết sản phẩm Kho (Đối soát cuối ca)</label>
+        <select name="product_id" id="edit-dish-product">
+          <option value="">-- Tự động khớp theo tên món --</option>
+          <?php foreach ($allWarehouseProducts as $wp): ?>
+            <option value="<?= (int) $wp['id'] ?>">
+              <?= htmlspecialchars($wp['name']) ?><?= !empty($wp['sku']) ? ' (' . htmlspecialchars($wp['sku']) . ')' : '' ?> — Tồn: <?= (int) $wp['quantity'] ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+        <small class="muted">Chọn sản phẩm trong Kho hàng nếu tên món trên Menu khác tên trong Kho.</small>
       </div>
 
       <div class="form-group">
@@ -1549,6 +1581,7 @@ document.addEventListener('DOMContentLoaded', function() {
       const catId = this.getAttribute('data-category-id');
       const menuType = this.getAttribute('data-menu-type') || 'alacarte';
       const buffetPkgId = this.getAttribute('data-buffet-package-id') || '';
+      const productId = this.getAttribute('data-product-id') || '';
       const price = this.getAttribute('data-price');
       const image = this.getAttribute('data-image');
       const desc = this.getAttribute('data-description');
@@ -1562,9 +1595,11 @@ document.addEventListener('DOMContentLoaded', function() {
       const editMenuTypeEl = document.getElementById('edit-dish-menu-type');
       const editBuffetPkgEl = document.getElementById('edit-dish-buffet-pkg');
       const editBuffetGrp = document.getElementById('edit-buffet-pkg-group');
+      const editProductEl = document.getElementById('edit-dish-product');
       if (editMenuTypeEl) editMenuTypeEl.value = menuType;
       if (editBuffetPkgEl) editBuffetPkgEl.value = (buffetPkgId && buffetPkgId !== '0') ? buffetPkgId : '';
       if (editBuffetGrp) editBuffetGrp.style.display = (menuType === 'buffet') ? '' : 'none';
+      if (editProductEl) editProductEl.value = (productId && productId !== '0') ? productId : '';
       document.getElementById('edit-dish-price').value = price;
       document.getElementById('edit-current-image').value = image;
       document.getElementById('edit-dish-description').value = desc;

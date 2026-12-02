@@ -112,14 +112,13 @@ try {
             );
         }
 
+        $openShift = attendanceGetOpenShift($pdo, $userId);
         attendanceResponse(
             true,
             'Lấy dữ liệu thành công.',
             [
-                'open_shift' => attendanceGetOpenShift(
-                    $pdo,
-                    $userId
-                ),
+                'open_shift' => $openShift,
+                'open_shift_is_stale' => $openShift ? attendanceIsShiftStale($pdo, $openShift) : false,
                 'history' => attendanceGetHistory(
                     $pdo,
                     $userId

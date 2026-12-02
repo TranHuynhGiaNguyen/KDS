@@ -566,7 +566,7 @@ $thisMonthStart = date('Y-m-01');
       <div class="revenue-stat-sub">
         Gồm <b><?= count($reconcileReport['items']) ?></b> món chia theo <b><?= count($reconcileReport['groups']) ?></b> danh mục
       </div>
-      <small style="color: #64748b; font-size: 11px;">Chỉ thống kê những món thực sự bán được trong ngày</small>
+      <small style="color: #64748b; font-size: 11px;">Chỉ thống kê những món thực sự bán được trong ngày<?php if (!empty($reconcileReport['excluded_ticket_qty'])): ?> · Đã loại trừ <b><?= number_format((int) $reconcileReport['excluded_ticket_qty']) ?></b> Vé Buffet<?php endif; ?></small>
     </div>
 
     <div class="revenue-stat-card" style="border-top: 4px solid #0284c7;">

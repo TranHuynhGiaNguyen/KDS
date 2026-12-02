@@ -52,16 +52,17 @@ try {
 
     $res = changeTableMenuByManager($pdo, $tableCode, $menuType, $packageId, $ticketQty, $managerId, $managerName);
 
-    // Cập nhật lại payment_intents nếu bàn đang có đơn mở để mã VietQR đồng bộ số tiền mới
     if (!empty($res['success'])) {
         $openOrderId = fetchOpenOrderId($pdo, $tableCode);
         if ($openOrderId !== null) {
             $items = fetchOrderItemsById($pdo, $openOrderId);
-            if ($items !== []) {
-                $bill = calculateBill($items);
-                if ((int) $bill['total'] > 0) {
-                    upsertPaymentIntent($pdo, $openOrderId, $tableCode, (int) $bill['total']);
-                }
+            $bill  = calculateBill($items);
+            if ((int) $bill['total'] > 0) {
+                upsertPaymentIntent($pdo, $openOrderId, $tableCode, (int) $bill['total']);
+            } else {
+                ensurePaymentIntentsSchema($pdo);
+                $pdo->prepare("DELETE FROM `payment_intents` WHERE `order_id` = ? AND `status` = 'pending'")
+                    ->execute([$openOrderId]);
             }
         }
     }

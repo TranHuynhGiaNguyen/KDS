@@ -9,7 +9,7 @@ const ATTENDANCE_QR_GRACE_SECONDS = 5;
 const ATTENDANCE_QR_MAX_FAILS = 5;
 const ATTENDANCE_QR_FAIL_WINDOW = 120;
 const ATTENDANCE_QR_BLOCK_SECONDS = 60;
-const ATTENDANCE_QR_ALLOWED_METHODS = ['qr_dynamic', 'qr_pin', 'manual', 'manager_adjust'];
+const ATTENDANCE_QR_ALLOWED_METHODS = ['qr_dynamic', 'qr_pin', 'manual', 'manager_adjust', 'auto_missed'];
 
 /**
  * Khởi tạo bảng lưu phiên QR 30s, giới hạn thử PIN và cột phương thức chấm công.
@@ -149,16 +149,17 @@ function attendanceCreateQrChallenge(
         attendanceLockUser($pdo, $userId);
 
         $openShift = attendanceGetOpenShift($pdo, $userId);
+        $openShiftIsStale = ($openShift !== null && attendanceIsShiftStale($pdo, $openShift));
         $intent = $requestedIntent;
         if ($intent === '') {
-            $intent = $openShift ? 'check_out' : 'check_in';
+            $intent = ($openShift && !$openShiftIsStale) ? 'check_out' : 'check_in';
         }
 
         if (!in_array($intent, ['check_in', 'check_out'], true)) {
             throw new AttendanceException('Loại chấm công không hợp lệ.');
         }
 
-        if ($intent === 'check_in' && $openShift !== null) {
+        if ($intent === 'check_in' && $openShift !== null && !$openShiftIsStale) {
             throw new AttendanceException('Bạn đang có ca làm việc chưa kết thúc.');
         }
         if ($intent === 'check_out' && $openShift === null) {

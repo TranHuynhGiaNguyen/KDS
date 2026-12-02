@@ -1,4 +1,3 @@
-
 <?php
 /*
 |--------------------------------------------------------------------------
@@ -270,23 +269,26 @@ foreach ($bookings as $item) {
 
     <title>
         Lịch sử đặt bàn |
-        <?= h($restaurant['name'] ?? 'SmartDine') ?>
+        <?= h($restaurant['name'] ?? 'NTKRestaurant') ?>
     </title>
 
-    <link rel="stylesheet" href="../assets/css/home.css">
+    <link rel="icon" type="image/png" href="<?= h('../' . assetUrl('assets/images/ntk-favicon.png')) ?>">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+    <link rel="stylesheet" href="<?= h('../' . assetUrl('assets/css/home.css')) ?>">
 
     <style>
         * { box-sizing: border-box; }
 
         body {
             margin: 0;
-            font-family: Arial, sans-serif;
+            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             color: #29251f;
             background:
                 radial-gradient(circle at 8% 8%, rgba(244,123,8,.13), transparent 27%),
                 radial-gradient(circle at 92% 22%, rgba(255,183,102,.18), transparent 26%),
                 linear-gradient(135deg, #fff7ed 0%, #f7eee3 48%, #fff9f2 100%);
             min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
         }
 
         a { text-decoration: none; }
@@ -294,39 +296,40 @@ foreach ($bookings as $item) {
         .standalone-header {
             width: 100%;
             min-height: 76px;
-            padding: 14px 5%;
+            height: auto;
+            padding: 12px 5%;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 25px;
-            background: rgba(255,250,244,.94);
-            border-bottom: 1px solid #f0dfcc;
-            box-shadow: 0 5px 22px rgba(92,57,24,.05);
-            backdrop-filter: blur(10px);
+            color: #fff;
+            background: linear-gradient(180deg, rgba(19, 23, 38, .98) 0%, rgba(19, 23, 38, .92) 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, .12);
+            box-shadow: 0 6px 24px rgba(19, 23, 38, .18);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            position: relative;
+            top: auto;
+            left: auto;
+            right: auto;
+            z-index: 10;
         }
 
         .standalone-brand {
             display: inline-flex;
             align-items: center;
-            gap: 10px;
-            color: #30271f;
-            font-size: 21px;
-            font-weight: 800;
-            white-space: nowrap;
+            justify-content: flex-start;
+            padding: 2px 0;
+            flex-shrink: 0;
+            text-shadow: none;
         }
 
-        .brand-mark {
-            width: 42px;
-            height: 42px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            background: linear-gradient(135deg, #ff9638, #e96700);
-            color: #fff;
-            border-radius: 13px;
-            font-size: 17px;
-            font-weight: 900;
-            box-shadow: 0 5px 13px rgba(244,123,8,.22);
+        .standalone-brand .standalone-logo-img {
+            height: 52px;
+            width: auto;
+            max-width: 145px;
+            display: block;
+            object-fit: contain;
         }
 
         .standalone-header nav {
@@ -336,19 +339,26 @@ foreach ($bookings as $item) {
         }
 
         .standalone-header nav a {
-            color: #62574d;
+            color: rgba(255, 255, 255, .92);
             font-weight: 700;
             font-size: 14px;
+            padding: 4px 0;
+            text-shadow: none;
             transition: color .2s ease;
         }
 
+        .standalone-header nav a::after {
+            display: none;
+        }
+
         .standalone-header nav a:hover,
-        .standalone-header nav a.active { color: #e96d08; }
+        .standalone-header nav a.active { color: #ff9838; }
 
         .standalone-reserve {
             display: inline-flex;
             align-items: center;
             justify-content: center;
+            min-height: auto;
             background: linear-gradient(135deg, #ff9638, #ed6b05);
             color: #fff;
             padding: 12px 20px;
@@ -775,7 +785,6 @@ foreach ($bookings as $item) {
         }
 
         @media (max-width: 450px) {
-            .booking-body { grid-template-columns: 1fr; }
             .history-list-heading {
                 align-items: flex-start;
                 flex-direction: column;
@@ -783,7 +792,10 @@ foreach ($bookings as $item) {
             .history-stats { gap: 9px; }
             .stat-card { padding: 14px; }
             .booking-header { padding: 16px; }
-            .booking-body { padding: 15px; }
+            .booking-body {
+                grid-template-columns: 1fr;
+                padding: 15px;
+            }
             .booking-note { margin: 0 15px 15px; }
             .booking-actions { padding: 14px 15px; }
         }
@@ -794,9 +806,8 @@ foreach ($bookings as $item) {
 
 <header class="standalone-header">
 
-    <a class="standalone-brand" href="index.php">
-        <span class="brand-mark">SD</span>
-        <strong>SmartDine</strong>
+    <a class="standalone-brand" href="index.php" aria-label="<?= h($restaurant['name'] ?? 'NTKRestaurant') ?>">
+        <img class="standalone-logo-img" src="<?= h('../' . assetUrl('assets/images/ntk-logo.png')) ?>" alt="<?= h($restaurant['name'] ?? 'NTKRestaurant') ?>">
     </a>
 
     <nav>
@@ -816,7 +827,7 @@ foreach ($bookings as $item) {
 <main class="history-container">
 
     <section class="history-intro">
-        <span>SMARTDINE RESTAURANT</span>
+        <span><?= h(mb_strtoupper($restaurant['name'] ?? 'NTKRestaurant', 'UTF-8')) ?></span>
 
         <h1>Lịch sử đặt bàn</h1>
 
@@ -1086,6 +1097,8 @@ foreach ($bookings as $item) {
                                         Lượt đặt bàn này đã được hủy.
                                     <?php elseif ($booking['status'] === 'rejected'): ?>
                                         Yêu cầu đặt bàn này đã bị từ chối.
+                                    <?php elseif ($booking['status'] === 'seated'): ?>
+                                        Khách đã nhận bàn / đang phục vụ.
                                     <?php else: ?>
                                         Lượt đặt bàn đã đến hoặc qua thời gian sử dụng.
                                     <?php endif; ?>
@@ -1129,16 +1142,20 @@ foreach ($bookings as $item) {
 <footer class="reservation-footer">
 
     <strong>
-        <?= h($restaurant['name'] ?? 'SmartDine Restaurant') ?>
+        <?= h($restaurant['name'] ?? 'NTKRestaurant') ?>
     </strong>
 
     <br>
 
-    <?= h($restaurant['address'] ?? '') ?>
+    Địa chỉ: <?= h($restaurant['address'] ?? '02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh') ?>
 
     <br>
 
-    <?= h($restaurant['phone'] ?? '') ?>
+    Điện thoại: <?= h($restaurant['phone'] ?? '0777815075') ?>
+
+    <br>
+
+    Email: <?= h($restaurant['email'] ?? 'trangianguyen123@gmail.com') ?>
 
 </footer>
 

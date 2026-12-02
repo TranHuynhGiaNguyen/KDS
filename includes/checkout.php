@@ -68,9 +68,11 @@ function checkoutTable(PDO $pdo, string $tableCode, array $discount, string $met
 
     require_once __DIR__ . '/payment-gateway.php';
     require_once __DIR__ . '/table-menu.php';
+    require_once __DIR__ . '/qr-tables.php';
     ensureTableAssignmentsSchema($pdo);
     ensurePaymentIntentsSchema($pdo);
     ensureTableMenuLocksSchema($pdo);
+    ensureQrTableSessionsSchema($pdo);
     $pdo->beginTransaction();
 
     try {
@@ -81,6 +83,23 @@ function checkoutTable(PDO $pdo, string $tableCode, array $discount, string $met
         }
 
         $items = fetchOrderItemsById($pdo, $orderId);
+
+        $rawVoucherCode = !empty($discount['voucher_code']) ? strtoupper(trim((string) $discount['voucher_code'])) : '';
+        if ($rawVoucherCode !== '') {
+            require_once __DIR__ . '/vouchers.php';
+            $preLines    = buildBillLines($items, getBillingConfig()['excluded_statuses'] ?? ['cancelled']);
+            $preSubtotal = array_sum(array_column($preLines, 'amount'));
+            $vCheck      = validateVoucher($rawVoucherCode, $preSubtotal, $pdo, true);
+            if (empty($vCheck['valid'])) {
+                throw new CheckoutException($vCheck['message'] ?? 'Mã voucher không hợp lệ.');
+            }
+            $discount = [
+                'type'                => $vCheck['discount_type'],
+                'value'               => (int) $vCheck['discount_value'],
+                'max_discount_amount' => (int) ($vCheck['max_discount_amount'] ?? 0),
+                'voucher_code'        => $vCheck['code'],
+            ];
+        }
 
         try {
             $bill = calculateBill($items, $discount);
@@ -108,21 +127,16 @@ function checkoutTable(PDO $pdo, string $tableCode, array $discount, string $met
 
         if (!empty($bill['voucher_code'])) {
             require_once __DIR__ . '/vouchers.php';
-            recordVoucherUsage($pdo, $bill['voucher_code']);
+            if (!recordVoucherUsage($pdo, $bill['voucher_code'])) {
+                throw new CheckoutException('Mã voucher "' . $bill['voucher_code'] . '" đã hết lượt sử dụng hoặc không còn hiệu lực.');
+            }
         }
 
         closeTableAssignmentInTx($pdo, $tableCode);
         closeTableMenuLockInTx($pdo, $tableCode);
+        closeQrTableSessionInTx($pdo, $tableCode, 'paid');
 
         $pdo->commit();
-
-        // Giải phóng luôn phiên QR ordering đang mở của bàn (nếu module QR đã cài đặt bảng)
-        try {
-            $closeQr = $pdo->prepare("UPDATE `qr_table_sessions` SET `status` = 'closed', `active_slot` = NULL WHERE `table_code` = ? AND `status` = 'open'");
-            $closeQr->execute([$tableCode]);
-        } catch (PDOException $e) {
-            // Bỏ qua nếu hệ thống chưa cài bảng qr_table_sessions
-        }
 
         return $invoiceId;
     } catch (Throwable $e) {

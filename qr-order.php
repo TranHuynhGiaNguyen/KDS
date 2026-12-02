@@ -61,6 +61,8 @@ $tableCode = $currentTable
     ? (string) $currentTable['code']
     : ($requestedTableCode !== '' ? $requestedTableCode : 'B01');
 $qrToken = (string) ($qrRecord['qr_token'] ?? ($requestedQrToken !== '' ? $requestedQrToken : generateFixedTableQrToken($tableCode)));
+$qrSession = ($qrError === '' && $pdo instanceof PDO) ? getOrOpenQrTableSession($pdo, $tableCode) : null;
+$sessionToken = (string) ($qrSession['session_token'] ?? '');
 
 // Tìm liên kết đánh giá gần nhất chưa chấm của bàn (nếu bàn vừa có hóa đơn)
 $pendingRatingUrl = '';
@@ -398,6 +400,19 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
 
 <?php if ($qrError === '') include __DIR__ . '/includes/customer-ai-widget.php'; ?>
 
+<div id="qr-session-ended-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.92);backdrop-filter:blur(6px);padding:24px;align-items:center;justify-content:center;">
+  <div style="max-width:420px;width:100%;background:#fff;border-radius:20px;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.35);">
+    <div style="width:60px;height:60px;margin:0 auto 14px;border-radius:50%;background:#fef2f2;color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:28px;">🔒</div>
+    <h2 style="margin:0 0 10px;font-size:20px;color:#0f172a;" id="qr-ended-title">Phiên gọi món đã kết thúc</h2>
+    <p style="margin:0 0 16px;font-size:14.5px;line-height:1.55;color:#475569;" id="qr-ended-message">
+      Bàn đã được chuyển hoặc kết thúc phiên phục vụ. Vui lòng quét lại mã QR mới tại bàn của bạn để tiếp tục gọi món.
+    </p>
+    <div style="padding:12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:13px;font-weight:600;">
+      Trang gọi món này đã bị khóa — mọi thao tác cũ không còn hiệu lực.
+    </div>
+  </div>
+</div>
+
 <div class="qr-toast" id="qr-toast"></div>
 <script src="<?= htmlspecialchars(assetUrl('assets/js/app.js')) ?>" defer></script>
 
@@ -407,6 +422,7 @@ const QR_DATA = {
   apiUrl: 'api/qr-order.php',
   tableCode: <?= json_encode($tableCode, JSON_UNESCAPED_UNICODE) ?>,
   qrToken: <?= json_encode($qrToken, JSON_UNESCAPED_UNICODE) ?>,
+  sessionToken: <?= json_encode($sessionToken, JSON_UNESCAPED_UNICODE) ?>,
   maxQty: <?= defined('ORDER_ADD_MAX_QTY') ? (int) ORDER_ADD_MAX_QTY : 20 ?>,
   initialGuests: <?= (int) $initialGuests ?>,
   initialMenuLock: <?= json_encode($initialMenuLock, JSON_UNESCAPED_UNICODE) ?>,
@@ -419,6 +435,38 @@ const QR_DATA = {
   if (QR_DATA.hasError) return;
 
   const storageKey = 'smartdine_qr_cart_' + QR_DATA.tableCode + '_' + (QR_DATA.qrToken || '').slice(0, 12);
+  let sessionEnded = false;
+  let pollIntervalId = null;
+
+  function terminateQrSessionUi(payload) {
+    if (sessionEnded) return;
+    sessionEnded = true;
+    if (pollIntervalId) {
+      clearInterval(pollIntervalId);
+      pollIntervalId = null;
+    }
+    draftCart = [];
+    try { localStorage.removeItem(storageKey); } catch (e) {}
+
+    document.querySelectorAll('.open').forEach(el => el.classList.remove('open'));
+    ['qr-main-topbar', 'screen-pack-select', 'screen-menu-order', 'screen-cart-view', 'ai-assistant-bubble', 'ai-chat-window'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+
+    const overlay = document.getElementById('qr-session-ended-overlay');
+    const titleEl = document.getElementById('qr-ended-title');
+    const msgEl = document.getElementById('qr-ended-message');
+    if (titleEl && payload?.moved_to_table) {
+      titleEl.textContent = `Đã chuyển sang Bàn ${payload.moved_to_table}`;
+    }
+    if (msgEl && payload?.message) {
+      msgEl.textContent = payload.message;
+    }
+    if (overlay) {
+      overlay.style.display = 'flex';
+    }
+  }
 
   const screenPack = document.getElementById('screen-pack-select');
   const screenMenu = document.getElementById('screen-menu-order');
@@ -883,7 +931,7 @@ const QR_DATA = {
   }
 
   async function confirmAndLockMenu() {
-    if (!pendingLockChoice || lockingMenu) return;
+    if (sessionEnded || !pendingLockChoice || lockingMenu) return;
     lockingMenu = true;
     if (btnConfirmLockMenu) {
       btnConfirmLockMenu.disabled = true;
@@ -898,12 +946,17 @@ const QR_DATA = {
           action: 'select_menu',
           qr: QR_DATA.qrToken,
           table: QR_DATA.tableCode,
+          session_token: QR_DATA.sessionToken || '',
           menu_type: pendingLockChoice.type,
           buffet_package_id: pendingLockChoice.id,
           ticket_qty: pendingLockChoice.type === 'buffet' ? lockTicketQty : 0
         })
       });
       const data = await res.json();
+      if (data && data.session_ended) {
+        terminateQrSessionUi(data);
+        return;
+      }
 
       if (data && data.menu_lock) {
         lockConfirmModal?.classList.remove('open');
@@ -1134,15 +1187,21 @@ const QR_DATA = {
   }
 
   async function refreshServerState() {
+    if (sessionEnded) return;
     try {
       const qs = new URLSearchParams({
         action: 'state',
         qr: QR_DATA.qrToken,
-        table: QR_DATA.tableCode
+        table: QR_DATA.tableCode,
+        session_token: QR_DATA.sessionToken || ''
       });
       const res = await fetch(QR_DATA.apiUrl + '?' + qs.toString(), { cache: 'no-store' });
+      const data = await res.json().catch(() => null);
+      if (data && data.session_ended) {
+        terminateQrSessionUi(data);
+        return;
+      }
       if (!res.ok) return;
-      const data = await res.json();
       if (!data || !data.success) return;
 
       const prevOrderId = lastKnownOrderId;
@@ -1223,7 +1282,7 @@ const QR_DATA = {
   }
 
   async function submitQrOrder() {
-    if (submitting || !draftCart.length) return;
+    if (sessionEnded || submitting || !draftCart.length) return;
     const btn = document.getElementById('btn-submit-qr-order');
     const noteEl = document.getElementById('qr-order-global-note');
     const orderNote = noteEl ? noteEl.value.trim() : '';
@@ -1242,6 +1301,7 @@ const QR_DATA = {
           action: 'submit',
           qr: QR_DATA.qrToken,
           table: QR_DATA.tableCode,
+          session_token: QR_DATA.sessionToken || '',
           order_note: orderNote,
           items: draftCart.map(i => ({
             dish_id: Number(i.id),
@@ -1251,6 +1311,10 @@ const QR_DATA = {
         })
       });
       const data = await res.json();
+      if (data && data.session_ended) {
+        terminateQrSessionUi(data);
+        return;
+      }
       if (!res.ok || !data.success) {
         showToast(data.message || 'Không gửi được đơn, vui lòng thử lại.');
         return;
@@ -1324,6 +1388,7 @@ const QR_DATA = {
 
   // Events
   document.getElementById('btn-call-staff')?.addEventListener('click', async () => {
+    if (sessionEnded) return;
     try {
       const res = await fetch(QR_DATA.apiUrl, {
         method: 'POST',
@@ -1331,10 +1396,15 @@ const QR_DATA = {
         body: JSON.stringify({
           action: 'call_staff',
           qr: QR_DATA.qrToken,
-          table: QR_DATA.tableCode
+          table: QR_DATA.tableCode,
+          session_token: QR_DATA.sessionToken || ''
         })
       });
       const data = await res.json();
+      if (data && data.session_ended) {
+        terminateQrSessionUi(data);
+        return;
+      }
       showToast(data.message || ('Đã báo nhân viên hỗ trợ Bàn ' + QR_DATA.tableCode));
     } catch (e) {
       showToast('Đã báo nhân viên hỗ trợ Bàn ' + QR_DATA.tableCode);
@@ -1555,8 +1625,8 @@ const QR_DATA = {
   }
   updateCartBadge();
   refreshServerState();
-  setInterval(() => {
-    if (!document.hidden) {
+  pollIntervalId = setInterval(() => {
+    if (!document.hidden && !sessionEnded) {
       refreshServerState();
     }
   }, 3000);

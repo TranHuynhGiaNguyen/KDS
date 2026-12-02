@@ -97,18 +97,34 @@ function buildQrOrderStatePayload(PDO $pdo, array $tableCtx): array
     $openOrderId = fetchOpenOrderId($pdo, $tableCode);
     $discount    = ['type' => DISCOUNT_NONE, 'value' => 0, 'voucher_code' => null];
     $hasCashierDiscount = false;
+    $preLines    = buildBillLines($activeItems, getBillingConfig()['excluded_statuses'] ?? ['cancelled']);
+    $preSubtotal = array_sum(array_column($preLines, 'amount'));
     if ($openOrderId !== null) {
         ensurePaymentIntentsSchema($pdo);
         $iStmt = $pdo->prepare("SELECT `discount_type`, `discount_value`, `voucher_code`, `status` FROM `payment_intents` WHERE `order_id` = ? LIMIT 1");
         $iStmt->execute([$openOrderId]);
         $intentRow = $iStmt->fetch(PDO::FETCH_ASSOC);
         if ($intentRow && ($intentRow['status'] ?? '') === 'pending' && (($intentRow['discount_type'] ?? 'none') !== 'none' || !empty($intentRow['voucher_code']))) {
-            $discount = [
-                'type'         => (string) $intentRow['discount_type'],
-                'value'        => (int) ($intentRow['discount_value'] ?? 0),
-                'voucher_code' => !empty($intentRow['voucher_code']) ? (string) $intentRow['voucher_code'] : null,
-            ];
-            $hasCashierDiscount = true;
+            if (!empty($intentRow['voucher_code'])) {
+                require_once __DIR__ . '/../includes/vouchers.php';
+                $vCheck = validateVoucher((string) $intentRow['voucher_code'], $preSubtotal, $pdo);
+                if (!empty($vCheck['valid'])) {
+                    $discount = [
+                        'type'                => $vCheck['discount_type'],
+                        'value'               => (int) $vCheck['discount_value'],
+                        'max_discount_amount' => (int) ($vCheck['max_discount_amount'] ?? 0),
+                        'voucher_code'        => $vCheck['code'],
+                    ];
+                    $hasCashierDiscount = true;
+                }
+            } else {
+                $discount = [
+                    'type'         => (string) $intentRow['discount_type'],
+                    'value'        => (int) ($intentRow['discount_value'] ?? 0),
+                    'voucher_code' => null,
+                ];
+                $hasCashierDiscount = true;
+            }
         }
     }
 
@@ -165,13 +181,19 @@ try {
     $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
 
     if ($method === 'GET') {
-        $action   = trim((string) ($_GET['action'] ?? 'state'));
-        $qrToken  = trim((string) ($_GET['qr'] ?? ''));
-        $tblCode  = trim((string) ($_GET['table'] ?? ''));
-        $tableCtx = resolveQrTableContext($pdo, $qrToken, $tblCode);
+        $action       = trim((string) ($_GET['action'] ?? 'state'));
+        $qrToken      = trim((string) ($_GET['qr'] ?? ''));
+        $tblCode      = trim((string) ($_GET['table'] ?? ''));
+        $sessionToken = trim((string) ($_GET['session_token'] ?? ''));
+        $tableCtx     = resolveQrTableContext($pdo, $qrToken, $tblCode);
 
         if ($action !== 'state' && $action !== 'orders') {
             respondJson(400, ['success' => false, 'message' => 'Hành động không hợp lệ.']);
+        }
+
+        $sessCheck = validateClientQrSession($pdo, (string) $tableCtx['table_code'], $sessionToken, false);
+        if (empty($sessCheck['valid'])) {
+            respondJson(410, array_merge(['success' => false], $sessCheck));
         }
 
         respondJson(200, buildQrOrderStatePayload($pdo, $tableCtx));
@@ -185,11 +207,17 @@ try {
     $decoded = json_decode((string) $raw, true);
     $payload = is_array($decoded) ? $decoded : $_POST;
 
-    $action   = trim((string) ($payload['action'] ?? ''));
-    $qrToken  = trim((string) ($payload['qr'] ?? ''));
-    $tblCode  = trim((string) ($payload['table'] ?? ''));
-    $tableCtx = resolveQrTableContext($pdo, $qrToken, $tblCode);
-    $tableCode = (string) $tableCtx['table_code'];
+    $action       = trim((string) ($payload['action'] ?? ''));
+    $qrToken      = trim((string) ($payload['qr'] ?? ''));
+    $tblCode      = trim((string) ($payload['table'] ?? ''));
+    $sessionToken = trim((string) ($payload['session_token'] ?? ''));
+    $tableCtx     = resolveQrTableContext($pdo, $qrToken, $tblCode);
+    $tableCode    = (string) $tableCtx['table_code'];
+
+    $sessCheck = validateClientQrSession($pdo, $tableCode, $sessionToken, true);
+    if (empty($sessCheck['valid'])) {
+        respondJson(410, array_merge(['success' => false], $sessCheck));
+    }
 
     if ($action === 'call_staff') {
         $note = trim((string) ($payload['note'] ?? ''));
@@ -225,22 +253,19 @@ try {
 
         $orderNote = mb_substr(trim((string) ($payload['order_note'] ?? '')), 0, 120, 'UTF-8');
         ensureTableMenuLocksSchema($pdo);
+        ensureQrTableSessionsSchema($pdo);
 
         $pdo->beginTransaction();
         try {
-            // Đánh dấu phiên QR đang mở (tương thích checkoutTable)
-            try {
-                $hasQrSessions = $pdo->query("SHOW TABLES LIKE 'qr_table_sessions'")->fetchColumn();
-                if ($hasQrSessions) {
-                    $pdo->prepare("
-                        INSERT INTO `qr_table_sessions` (`table_code`, `status`, `active_slot`)
-                        VALUES (?, 'open', 1)
-                        ON DUPLICATE KEY UPDATE `id` = LAST_INSERT_ID(`id`)
-                    ")->execute([$tableCode]);
-                }
-            } catch (PDOException $e) {
-                // Bỏ qua nếu bảng qr_table_sessions không khả dụng
-            }
+            // Đánh dấu phiên QR đang mở (kèm session_token duy nhất nếu chưa có)
+            $tokToSave = $sessionToken !== '' ? $sessionToken : bin2hex(random_bytes(16));
+            $pdo->prepare("
+                INSERT INTO `qr_table_sessions` (`table_code`, `status`, `active_slot`, `session_token`)
+                VALUES (?, 'open', 1, ?)
+                ON DUPLICATE KEY UPDATE
+                    `id` = LAST_INSERT_ID(`id`),
+                    `session_token` = COALESCE(`session_token`, VALUES(`session_token`))
+            ")->execute([$tableCode, $tokToSave]);
 
             $addedIds = [];
             foreach ($items as $line) {

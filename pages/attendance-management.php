@@ -54,6 +54,30 @@ if (
 
     <div id="am-message" role="status" aria-live="polite"></div>
 
+    <div class="am-card am-missed-card" id="am-missed-card" hidden>
+        <div class="pos-qr-queue-head">
+            <div>
+                <h2>Ca quên chấm công Ra ca cần điều chỉnh</h2>
+                <p style="margin: 4px 0 0; color: #9a3412; font-size: 13px;">Các ca từ ngày trước chưa có giờ ra ca thực tế (hệ thống tự mở khóa để nhân viên vào ca mới).</p>
+            </div>
+            <span id="am-missed-count" class="am-status am-status-stale">0 ca</span>
+        </div>
+        <div class="am-table-wrap">
+            <table class="am-table">
+                <thead>
+                    <tr>
+                        <th>Nhân viên</th>
+                        <th>Vai trò</th>
+                        <th>Vào ca</th>
+                        <th>Tình trạng</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody id="am-missed-tbody"></tbody>
+            </table>
+        </div>
+    </div>
+
     <div class="am-card" id="am-qr-queue-card">
         <div class="pos-qr-queue-head">
             <div>

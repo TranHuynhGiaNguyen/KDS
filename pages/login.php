@@ -7,61 +7,103 @@ $showDemoAccounts =
     true
   );
 ?>
+<!--
+From Uiverse.io by vinodjangid07 - https://uiverse.io/vinodjangid07/splendid-bat-9
+MIT License, Copyright (c) vinodjangid07 (Vinod Jangid)
+-->
 <div class="login-page-wrapper">
-  <div class="login-card-container">
+  <div class="ntk-login-shell">
 
-    <div class="login-brand-header">
-      <div class="login-brand-badge">
-        Hệ thống quản lý nhà hàng & Vận hành KDS
+    <a class="ntk-login-brand" href="homepage/index.php" aria-label="NTKRestaurant">
+      <img src="<?= htmlspecialchars(assetUrl('assets/images/ntk-logo.png'), ENT_QUOTES, 'UTF-8') ?>" alt="NTKRestaurant">
+    </a>
+
+    <form class="ntk-login-card" method="POST" action="index.php?page=login" id="login-form">
+
+      <input type="hidden"
+        name="csrf_token"
+        value="<?= htmlspecialchars(
+                  $_SESSION['csrf_token'] ?? '',
+                  ENT_QUOTES,
+                  'UTF-8'
+                ) ?>">
+
+      <p class="ntk-login-heading">Đăng nhập</p>
+
+      <!-- THÔNG BÁO ĐĂNG XUẤT -->
+      <?php if (isset($_GET['logged_out'])): ?>
+        <div class="ntk-login-alert ntk-login-alert-success">
+          <span>Bạn đã đăng xuất an toàn khỏi hệ thống!</span>
+        </div>
+      <?php endif; ?>
+
+      <!-- THÔNG BÁO LỖI -->
+      <?php if (!empty($loginError)): ?>
+        <div class="ntk-login-alert ntk-login-alert-error">
+          <span>
+            <?= htmlspecialchars($loginError, ENT_QUOTES, 'UTF-8') ?>
+          </span>
+        </div>
+      <?php endif; ?>
+
+      <div class="ntk-input-container">
+        <svg viewBox="0 0 16 16" fill="#2e2e2e" height="16" width="16" xmlns="http://www.w3.org/2000/svg" class="ntk-input-icon" aria-hidden="true">
+          <path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.906 2.379 2.906.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z"></path>
+        </svg>
+        <input
+          type="text"
+          id="username"
+          name="username"
+          class="ntk-input-field"
+          value="<?= htmlspecialchars(is_string($_POST['username'] ?? null) ? $_POST['username'] : '', ENT_QUOTES, 'UTF-8') ?>"
+          placeholder="Tên đăng nhập"
+          required
+          autofocus
+          autocomplete="username">
       </div>
 
-      <div class="login-brand-logo">
-        <span class="brand-mark">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
-            <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>
-            <line x1="6" y1="1" x2="6" y2="4"></line>
-            <line x1="10" y1="1" x2="10" y2="4"></line>
-            <line x1="14" y1="1" x2="14" y2="4"></line>
+      <div class="ntk-input-container">
+        <svg viewBox="0 0 16 16" fill="#2e2e2e" height="16" width="16" xmlns="http://www.w3.org/2000/svg" class="ntk-input-icon" aria-hidden="true">
+          <path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"></path>
+        </svg>
+        <input
+          type="password"
+          id="password"
+          name="password"
+          class="ntk-input-field ntk-input-field-password"
+          placeholder="Mật khẩu"
+          required
+          autocomplete="current-password">
+        <button type="button"
+          class="ntk-toggle-eye"
+          id="btn-toggle-pw"
+          title="Ẩn / Hiện mật khẩu"
+          aria-label="Ẩn hoặc hiện mật khẩu">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
           </svg>
-        </span>
-
-        <h2 class="login-title">SmartDine System</h2>
+        </button>
       </div>
 
-      <p class="login-subtitle">
-        Đăng nhập để truy cập theo phân quyền: Quản trị, Quản lý ca, Phục vụ hoặc Màn hình Bếp
-      </p>
-    </div>
+      <button type="submit"
+        name="login_submit"
+        value="1"
+        class="ntk-login-btn"
+        id="btn-submit-login">
+        Đăng nhập
+      </button>
 
-    <!-- THÔNG BÁO ĐĂNG XUẤT -->
-    <?php if (isset($_GET['logged_out'])): ?>
-      <div class="login-success-alert">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-          <polyline points="22 4 12 14.01 9 11.01"></polyline>
-        </svg>
-        <span>Bạn đã đăng xuất an toàn khỏi hệ thống!</span>
+      <div class="ntk-signup-container">
+        <p>Quay lại trang chủ nhà hàng?</p>
+        <a href="homepage/index.php" class="ntk-back-home-link">← Về trang chủ</a>
       </div>
-    <?php endif; ?>
 
-    <!-- THÔNG BÁO LỖI -->
-    <?php if (!empty($loginError)): ?>
-      <div class="login-error-alert">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle cx="12" cy="12" r="10"></circle>
-          <line x1="12" y1="8" x2="12" y2="12"></line>
-          <line x1="12" y1="16" x2="12.01" y2="16"></line>
-        </svg>
-        <span>
-          <?= htmlspecialchars($loginError, ENT_QUOTES, 'UTF-8') ?>
-        </span>
-      </div>
-    <?php endif; ?>
+    </form>
 
-    <!-- TÀI KHOẢN MẪU -->
+    <!-- TÀI KHOẢN MẪU (CHỈ HIỂN THỊ KHI BẬT DEMO LOCALHOST) -->
     <?php if ($showDemoAccounts): ?>
-      <div class="login-roles-guide">
+      <div class="login-roles-guide ntk-demo-guide">
 
         <div class="roles-guide-header">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -69,7 +111,7 @@ $showDemoAccounts =
             <line x1="12" y1="16" x2="12" y2="12"></line>
             <line x1="12" y1="8" x2="12.01" y2="8"></line>
           </svg>
-          <span>Chọn nhanh tài khoản mẫu theo vai trò:</span>
+          <span>Chọn nhanh tài khoản mẫu:</span>
         </div>
 
         <div class="roles-preset-grid">
@@ -106,119 +148,9 @@ $showDemoAccounts =
             <small class="preset-cred">kitchen / kitchen123</small>
           </button>
 
-          <button type="button" class="role-preset-btn"
-            data-user="1" data-pass="1"
-            title="Tài khoản test nhanh">
-            <span class="preset-role-badge role-demo">Test</span>
-            <span class="preset-name">Demo nhanh</span>
-            <small class="preset-cred">1 / 1</small>
-          </button>
-
         </div>
       </div>
-
     <?php endif; ?>
-
-    <!-- FORM ĐĂNG NHẬP -->
-    <form method="POST"
-      action="index.php?page=login"
-      class="login-form"
-      id="login-form">
-      <input type="hidden"
-        name="csrf_token"
-        value="<?= htmlspecialchars(
-                  $_SESSION['csrf_token'] ?? '',
-                  ENT_QUOTES,
-                  'UTF-8'
-                ) ?>">
-
-      <div class="login-form-group">
-        <label for="username">Tên đăng nhập</label>
-
-        <div class="login-input-wrap">
-          <span class="input-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-          </span>
-
-          <input
-            type="text"
-            id="username"
-            name="username"
-            value="<?= htmlspecialchars(is_string($_POST['username'] ?? null) ? $_POST['username'] : '', ENT_QUOTES, 'UTF-8') ?>"
-            placeholder="Nhập tên đăng nhập"
-            required
-            autofocus
-            autocomplete="username">
-        </div>
-      </div>
-
-      <div class="login-form-group">
-        <label for="password">Mật khẩu</label>
-
-        <div class="login-input-wrap">
-          <span class="input-icon">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
-          </span>
-
-          <input
-            type="password"
-            id="password"
-            name="password"
-            placeholder="Nhập mật khẩu"
-            required
-            autocomplete="current-password">
-
-          <button type="button"
-            class="btn-toggle-eye"
-            id="btn-toggle-pw"
-            title="Ẩn / Hiện mật khẩu">
-
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-
-          </button>
-        </div>
-      </div>
-
-      <div class="login-form-extras">
-        <label class="remember-check">
-          <input type="checkbox" name="remember" checked>
-          <span>Ghi nhớ phiên đăng nhập</span>
-        </label>
-
-        <span class="role-hint" id="login-role-hint">
-          Vai trò: <strong>Theo tài khoản đăng nhập</strong>
-        </span>
-      </div>
-
-      <button type="submit"
-        name="login_submit"
-        value="1"
-        class="btn btn-login-submit"
-        id="btn-submit-login">
-
-        <span>Đăng nhập hệ thống</span>
-
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-          <line x1="5" y1="12" x2="19" y2="12"></line>
-          <polyline points="12 5 19 12 12 19"></polyline>
-        </svg>
-
-      </button>
-
-    </form>
-
-    <div class="login-card-footer">
-      <span>SmartDine Restaurant Management System & KDS • v2.0 RBAC</span>
-    </div>
 
   </div>
 </div>
@@ -228,18 +160,9 @@ $showDemoAccounts =
 
     const userInp = document.getElementById('username');
     const passInp = document.getElementById('password');
-    const roleHint = document.getElementById('login-role-hint');
     const presetBtns = document.querySelectorAll('.role-preset-btn');
 
-    const roleDescMap = {
-      admin: 'Vai trò: <strong>Quản trị viên (Toàn quyền quản lý & báo cáo)</strong>',
-      shift_manager: 'Vai trò: <strong>Quản lý ca (Điều phối vận hành)</strong>',
-      staff: 'Vai trò: <strong>Nhân viên phục vụ (Sơ đồ bàn & Đơn hàng)</strong>',
-      kitchen: 'Vai trò: <strong>Đầu bếp (Màn hình bếp KDS)</strong>',
-      '1': 'Vai trò: <strong>Nhân viên Demo #1</strong>'
-    };
-
-    // Chọn nhanh tài khoản
+    // Chọn nhanh tài khoản demo
     presetBtns.forEach(function(btn) {
 
       btn.addEventListener('click', function() {
@@ -259,10 +182,6 @@ $showDemoAccounts =
 
         if (passInp) {
           passInp.value = password;
-        }
-
-        if (roleHint && roleDescMap[username]) {
-          roleHint.innerHTML = roleDescMap[username];
         }
 
       });

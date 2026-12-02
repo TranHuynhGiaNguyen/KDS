@@ -1,4 +1,3 @@
-
 <?php
 /*
 |--------------------------------------------------------------------------
@@ -520,9 +519,11 @@ $minDate = date('Y-m-d');
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>Đặt bàn | <?= h($restaurant['name'] ?? 'SmartDine') ?></title>
+    <title>Đặt bàn | <?= h($restaurant['name'] ?? 'NTKRestaurant') ?></title>
 
-    <link rel="stylesheet" href="../assets/css/home.css">
+    <link rel="icon" type="image/png" href="<?= h('../' . assetUrl('assets/images/ntk-favicon.png')) ?>">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+    <link rel="stylesheet" href="<?= h('../' . assetUrl('assets/css/home.css')) ?>">
 
     <style>
         * {
@@ -531,12 +532,13 @@ $minDate = date('Y-m-d');
 
         body {
             margin: 0;
-            font-family: Arial, sans-serif;
+            font-family: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
             background:
                 radial-gradient(circle at 10% 10%, rgba(244,123,8,.10), transparent 28%),
                 radial-gradient(circle at 90% 20%, rgba(244,123,8,.07), transparent 25%),
                 linear-gradient(180deg, #fff8f1 0%, #f7f4f0 52%, #fff8f1 100%);
             color: #181c26;
+            -webkit-font-smoothing: antialiased;
         }
 
         a {
@@ -547,38 +549,40 @@ $minDate = date('Y-m-d');
         .standalone-header {
             width: 100%;
             min-height: 76px;
-            padding: 14px 5%;
+            height: auto;
+            padding: 12px 5%;
             display: flex;
             align-items: center;
             justify-content: space-between;
             gap: 25px;
-            background: #fff;
-            border-bottom: 1px solid #eee;
+            background: linear-gradient(180deg, rgba(19, 23, 38, .98) 0%, rgba(19, 23, 38, .92) 100%);
+            border-bottom: 1px solid rgba(255, 255, 255, .12);
+            box-shadow: 0 6px 24px rgba(19, 23, 38, .18);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            color: #fff;
             position: relative;
+            top: auto;
+            left: auto;
+            right: auto;
             z-index: 10;
         }
 
         .standalone-brand {
             display: inline-flex;
             align-items: center;
-            gap: 10px;
-            color: #181c26;
-            font-size: 21px;
-            font-weight: 800;
-            white-space: nowrap;
+            justify-content: flex-start;
+            padding: 2px 0;
+            flex-shrink: 0;
+            text-shadow: none;
         }
 
-        .brand-mark {
-            width: 42px;
-            height: 42px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            background: #f47b08;
-            color: #fff;
-            border-radius: 12px;
-            font-size: 17px;
-            font-weight: 900;
+        .standalone-brand .standalone-logo-img {
+            height: 52px;
+            width: auto;
+            max-width: 145px;
+            display: block;
+            object-fit: contain;
         }
 
         .standalone-header nav {
@@ -588,35 +592,67 @@ $minDate = date('Y-m-d');
         }
 
         .standalone-header nav a {
-            color: #333;
+            color: rgba(255, 255, 255, .92);
             font-weight: 600;
             font-size: 14px;
+            padding: 4px 0;
+            text-shadow: none;
             white-space: nowrap;
+        }
+
+        .standalone-header nav a::after {
+            display: none;
         }
 
         .standalone-header nav a:hover,
         .standalone-header nav a.active {
-            color: #f47b08;
+            color: #ff9838;
         }
 
         /* TRA CỨU ĐẶT BÀN */
         .standalone-header nav .booking-lookup-link {
-            color: #f47b08;
+            color: #ffb45f;
             font-weight: 700;
         }
 
         .standalone-header nav .booking-lookup-link:hover {
-            color: #e06d04;
+            color: #fff;
             text-decoration: underline;
         }
 
         .standalone-header-actions {
             display: flex;
             align-items: center;
+            gap: 10px;
+        }
+
+        .standalone-phone {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 14px;
+            border: 1px solid rgba(255, 255, 255, .28);
+            border-radius: 9px;
+            background: rgba(255, 255, 255, .08);
+            color: #fff;
+            font-size: 13px;
+            font-weight: 700;
+            text-shadow: none;
+            white-space: nowrap;
+            transition: .2s ease;
+        }
+
+        .standalone-phone:hover {
+            border-color: #f47b08;
+            color: #fff;
+            background: rgba(255, 255, 255, .16);
         }
 
         .standalone-reserve {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: auto;
             background: #f47b08;
             color: #fff;
             padding: 12px 20px;
@@ -624,6 +660,12 @@ $minDate = date('Y-m-d');
             font-weight: 800;
             font-size: 14px;
             white-space: nowrap;
+        }
+
+        .standalone-reserve:hover {
+            background: #e06d04;
+            color: #fff;
+            transform: translateY(-1px);
         }
 
         /* NỘI DUNG */
@@ -665,45 +707,6 @@ $minDate = date('Y-m-d');
                 0 24px 70px rgba(50, 35, 20, .10),
                 0 4px 18px rgba(50, 35, 20, .05);
             backdrop-filter: blur(8px);
-        }
-
-        .reservation-guide {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            padding: 16px 18px;
-            margin-bottom: 28px;
-            border: 1px solid #f3dfca;
-            border-radius: 15px;
-            background: #fff8ef;
-        }
-
-        .guide-icon {
-            width: 44px;
-            height: 44px;
-            flex: 0 0 44px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            border-radius: 13px;
-            background: #f47b08;
-            color: #fff;
-            font-size: 14px;
-            font-weight: 900;
-        }
-
-        .reservation-guide strong {
-            display: block;
-            margin-bottom: 4px;
-            color: #292d35;
-            font-size: 15px;
-        }
-
-        .reservation-guide p {
-            margin: 0;
-            color: #6f746f;
-            font-size: 13px;
-            line-height: 1.6;
         }
 
         .form-section-title {
@@ -1080,43 +1083,13 @@ $minDate = date('Y-m-d');
         }
 
         @media (max-width: 700px) {
-            .success-top {
-                min-height: auto;
-                padding: 15px 16px;
-            }
-
-            .success-content {
-                padding: 20px 16px 22px;
-            }
-
-            .success-icon {
-                width: 39px;
-                height: 39px;
-                flex-basis: 39px;
-                font-size: 22px;
-            }
-
-            .success-title {
-                font-size: 14px;
-            }
-
-            .booking-code {
-                min-height: 52px;
-                font-size: 21px;
-            }
-
-            .success-link {
-                width: 100%;
-                max-width: 250px;
-            }
-
-
             .alert.success {
                 border-radius: 16px;
             }
 
             .success-top {
-                padding: 16px;
+                min-height: auto;
+                padding: 15px 16px;
             }
 
             .success-content {
@@ -1139,25 +1112,9 @@ $minDate = date('Y-m-d');
                 font-size: 21px;
             }
 
-
-            .reservation-card {
-                padding: 23px 17px;
-                border-radius: 18px;
-            }
-
-            .reservation-guide {
-                align-items: flex-start;
-            }
-
-            .alert.success {
-                grid-template-columns: 40px 1fr;
-                padding: 16px;
-            }
-
-            .alert.success::before {
-                width: 40px;
-                height: 40px;
-                font-size: 21px;
+            .success-link {
+                width: 100%;
+                max-width: 250px;
             }
 
             .standalone-header {
@@ -1178,6 +1135,13 @@ $minDate = date('Y-m-d');
 
             .standalone-header-actions {
                 margin-left: auto;
+                gap: 8px;
+            }
+
+            .standalone-phone {
+                display: inline-flex;
+                padding: 9px 11px;
+                font-size: 12px;
             }
 
             .standalone-reserve {
@@ -1191,6 +1155,7 @@ $minDate = date('Y-m-d');
 
             .reservation-card {
                 padding: 23px 17px;
+                border-radius: 18px;
             }
 
             .form-grid {
@@ -1207,17 +1172,18 @@ $minDate = date('Y-m-d');
         }
 
         @media (max-width: 380px) {
-            .standalone-brand {
-                font-size: 18px;
-            }
-
-            .brand-mark {
-                width: 36px;
-                height: 36px;
+            .standalone-brand .standalone-logo-img {
+                height: 40px;
             }
 
             .standalone-header nav {
                 gap: 10px;
+            }
+
+            .standalone-phone,
+            .standalone-reserve {
+                padding: 8px 10px;
+                font-size: 12px;
             }
         }
     </style>
@@ -1228,9 +1194,8 @@ $minDate = date('Y-m-d');
 <!-- HEADER: LOGO VÀ MENU HOMEPAGE -->
 <header class="standalone-header">
 
-    <a class="standalone-brand" href="index.php">
-        <span class="brand-mark">SD</span>
-        <strong>SmartDine</strong>
+    <a class="standalone-brand" href="index.php" aria-label="<?= h($restaurant['name'] ?? 'NTKRestaurant') ?>">
+        <img class="standalone-logo-img" src="<?= h('../' . assetUrl('assets/images/ntk-logo.png')) ?>" alt="<?= h($restaurant['name'] ?? 'NTKRestaurant') ?>">
     </a>
 
     <nav>
@@ -1257,7 +1222,7 @@ $minDate = date('Y-m-d');
 <main class="reservation-container">
 
     <section class="reservation-intro">
-        <span class="eyebrow">SMARTDINE RESTAURANT</span>
+        <span class="eyebrow"><?= h(mb_strtoupper($restaurant['name'] ?? 'NTKRestaurant', 'UTF-8')) ?></span>
         <h1>Đặt bàn ngay</h1>
         <p>
             Chọn thời gian, khu vực và bàn phù hợp.
@@ -1276,8 +1241,8 @@ $minDate = date('Y-m-d');
                     </p>
                 </div>
 
-                <div class="success-content">
-                    <?php if ($bookingCode): ?>
+                <?php if ($bookingCode): ?>
+                    <div class="success-content">
                         <span class="success-label">Mã đặt bàn của bạn</span>
 
                         <div class="booking-code">
@@ -1285,15 +1250,15 @@ $minDate = date('Y-m-d');
                         </div>
 
                         <p class="success-note">
-                            Vui lòng lưu lại mã đặt bàn để tiện tra cứu.
+                            Vui lòng lưu lại mã đặt bàn để đối chiếu khi nhận bàn và dùng số điện thoại đã đăng ký để tra cứu.
                             Nhà hàng sẽ liên hệ với bạn để xác nhận yêu cầu.
                         </p>
 
                         <a href="booking-history.php" class="success-link">
                             → Tra cứu đặt bàn
                         </a>
-                    <?php endif; ?>
-                </div>
+                    </div>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
 
@@ -1480,11 +1445,13 @@ $minDate = date('Y-m-d');
 </main>
 
 <footer class="reservation-footer">
-    <strong><?= h($restaurant['name'] ?? 'SmartDine Restaurant') ?></strong>
+    <strong><?= h($restaurant['name'] ?? 'NTKRestaurant') ?></strong>
     <br>
-    <?= h($restaurant['address'] ?? '') ?>
+    Địa chỉ: <?= h($restaurant['address'] ?? '02 Võ Oanh, Thạnh Mỹ Tây, Hồ Chí Minh') ?>
     <br>
-    <?= h($restaurant['phone'] ?? '') ?>
+    Điện thoại: <?= h($restaurant['phone'] ?? '0777815075') ?>
+    <br>
+    Email: <?= h($restaurant['email'] ?? 'trangianguyen123@gmail.com') ?>
 </footer>
 
 <script>
