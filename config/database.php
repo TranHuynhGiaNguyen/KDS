@@ -863,13 +863,16 @@ function getAllUsers($filterRole = '', $filterStatus = '', $search = '') {
         $params[':status'] = $filterStatus;
     }
 
-    if (!empty($search)) {
-        $sql .= " AND (`fullname` LIKE :search1 OR `username` LIKE :search2 OR `phone` LIKE :search3 OR `email` LIKE :search4 OR `employee_code` LIKE :search5)";
-        $term = "%" . trim($search) . "%";
+    $trimmedSearch = trim((string) $search);
+    if ($trimmedSearch !== '') {
+        // Ép kiểu utf8mb4 cho employee_code (cột ascii_bin) để tìm kiếm tiếng Việt có dấu không bị lỗi Illegal mix of collations
+        $sql .= " AND (`fullname` LIKE :search1 OR `username` LIKE :search2 OR `phone` LIKE :search3 OR `email` LIKE :search4 OR CAST(`employee_code` AS CHAR CHARACTER SET utf8mb4) LIKE :search5)";
+        $term = "%" . $trimmedSearch . "%";
         $params[':search1'] = $term;
         $params[':search2'] = $term;
         $params[':search3'] = $term;
-        $params[':search4'] = $term; $params[':search5'] = $term;
+        $params[':search4'] = $term;
+        $params[':search5'] = $term;
     }
 
     $sql .= " ORDER BY CHAR_LENGTH(employee_code), employee_code ASC";

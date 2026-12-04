@@ -21,8 +21,10 @@ function getAllVouchers(string $search = '', string $status = ''): array {
     $params = [];
 
     if ($search !== '') {
-        $sql .= " AND (`code` LIKE :search OR `name` LIKE :search)";
-        $params[':search'] = '%' . trim($search) . '%';
+        $sql .= " AND (`code` LIKE :search_code OR `name` LIKE :search_name)";
+        $searchTerm = '%' . trim($search) . '%';
+        $params[':search_code'] = $searchTerm;
+        $params[':search_name'] = $searchTerm;
     }
 
     if ($status !== '' && in_array($status, ['active', 'inactive'], true)) {

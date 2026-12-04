@@ -112,6 +112,30 @@ assert(strpos($usersHtml, 'Quản lý Tài khoản & Phân quyền') !== false, 
 assert(strpos($usersHtml, 'pagination-bar') !== false, "Users pagination bar not found");
 echo "  [PASS] pages/users.php rendered successfully with Pagination & RBAC controls\n";
 
+// 9b. Render pages/users.php with accented Vietnamese query (regression: ascii_bin collation mismatch)
+$_GET['page'] = 'users';
+$_GET['q'] = 'Trần';
+$_GET['role'] = '';
+$_GET['status'] = '';
+ob_start();
+include __DIR__ . '/../pages/users.php';
+$usersSearchHtml = ob_get_clean();
+assert(strpos($usersSearchHtml, 'Quản lý Tài khoản & Phân quyền') !== false, "Users accented search failed to render");
+assert(strpos($usersSearchHtml, 'value="Trần"') !== false, "Users search input did not preserve accented query");
+assert(is_array(getAllUsers('', '', 'nv001')), "Lowercase employee code search failed");
+unset($_GET['q'], $_GET['role'], $_GET['status']);
+echo "  [PASS] pages/users.php handles accented Vietnamese & lowercase employee_code searches safely\n";
+
+// 9c. Render pages/vouchers.php with accented Vietnamese query (regression: duplicate :search param HY093)
+$_GET['page'] = 'vouchers';
+$_GET['q'] = 'Trần';
+ob_start();
+include __DIR__ . '/../pages/vouchers.php';
+$vouchersSearchHtml = ob_get_clean();
+assert(strpos($vouchersSearchHtml, 'value="Trần"') !== false, "Vouchers accented search failed to render");
+unset($_GET['q']);
+echo "  [PASS] pages/vouchers.php handles accented search queries safely\n";
+
 // 10. Render pages/profile.php
 $_GET['page'] = 'profile';
 ob_start();
