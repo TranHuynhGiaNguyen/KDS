@@ -77,7 +77,7 @@ $isStockHistory = ($currentScript === 'stock_history.php');
 
   <div class="side-label">HỆ THỐNG LIÊN KẾT</div>
 
-  <a href="<?= e(dirname(warehouse_base_url()) . '/index.php?page=admin') ?>" class="client-view-link">
+  <a href="<?= e(kds_url('index.php?page=admin')) ?>" class="client-view-link">
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
       <path d="M18 8h1a4 4 0 0 1 0 8h-1"></path>
       <path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path>

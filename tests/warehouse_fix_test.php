@@ -26,6 +26,7 @@ function wcheck(string $label, bool $cond, string $detail = ''): void
 
 // 1. Bảo mật & Helper
 wcheck('warehouse_url sinh đúng đường dẫn', warehouse_url('login.php') === '/KDS/warehouse/login.php');
+wcheck('kds_url sinh đúng đường dẫn thư mục con (/KDS)', kds_url('index.php?page=admin') === '/KDS/index.php?page=admin' && kds_url('index.php?page=login') === '/KDS/index.php?page=login');
 wcheck('e() thoát HTML quotes & tags chuẩn ENT_QUOTES', e("<script>'\"&") === '&lt;script&gt;&#039;&quot;&amp;');
 wcheck(
     'Warehouse sử dụng chung session PHPSESSID với KDS',
@@ -184,8 +185,44 @@ try {
         ob_start();
         include $filePath;
         $html = (string) ob_get_clean();
-        wcheck("$label render sạch (1 DOCTYPE, UI KDS, về KDS)", substr_count(strtolower($html), '<!doctype html') === 1 && strpos($html, 'dashboard-main') !== false && strpos($html, 'Về SmartDine KDS') !== false);
+        wcheck("$label render sạch (1 DOCTYPE, UI KDS, về KDS)", substr_count(strtolower($html), '<!doctype html') === 1 && strpos($html, 'dashboard-main') !== false && strpos($html, 'Về SmartDine KDS') !== false && strpos($html, 'href="/KDS/index.php?page=admin"') !== false);
     }
+
+    // Kiểm tra chế độ domain gốc (warehouse nằm tại /warehouse ngay dưới DOCUMENT_ROOT) không bị lỗi //index.php hay \/index.php
+    $helpersPath = realpath(__DIR__ . '/../warehouse/includes/helpers.php');
+    $rootDoc = realpath(__DIR__ . '/..');
+    $rootRunner = "<?php\n" . sprintf(
+        '$_SERVER["DOCUMENT_ROOT"] = %s;
+        $_SERVER["SCRIPT_NAME"] = "/warehouse/inventory/daily_stock.php";
+        require_once %s;
+        echo json_encode([
+            "wh" => warehouse_base_url(),
+            "kdsBase" => kds_base_url(),
+            "admin" => kds_url("index.php?page=admin"),
+            "login" => kds_url("index.php?page=login"),
+            "reconcile" => kds_url("index.php?page=admin&mode=reconcile&date=2026-12-07"),
+        ]);',
+        var_export(str_replace('\\', '/', $rootDoc ?: ''), true),
+        var_export($helpersPath, true)
+    );
+    $rProc = proc_open([PHP_BINARY], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $rPipes);
+    fwrite($rPipes[0], $rootRunner);
+    fclose($rPipes[0]);
+    $rOut = (string) stream_get_contents($rPipes[1]);
+    $rErr = (string) stream_get_contents($rPipes[2]);
+    fclose($rPipes[1]);
+    fclose($rPipes[2]);
+    $rExit = proc_close($rProc);
+    $rJson = json_decode($rOut, true);
+    wcheck(
+        'kds_url hoạt động đúng khi deploy ở domain gốc (/warehouse -> /index.php?page=admin)',
+        $rExit === 0 && trim($rErr) === '' && is_array($rJson)
+        && ($rJson['wh'] ?? '') === '/warehouse'
+        && ($rJson['kdsBase'] ?? null) === ''
+        && ($rJson['admin'] ?? '') === '/index.php?page=admin'
+        && ($rJson['login'] ?? '') === '/index.php?page=login'
+        && ($rJson['reconcile'] ?? '') === '/index.php?page=admin&mode=reconcile&date=2026-12-07'
+    );
 
     // Kiểm tra logic import 4 cột
     $rCreate = warehouse_process_import_row($conn, [$testSku, 'Nguyên Liệu 4 Cột', '15/11/2026', '25'], 2, 'add', 'admin');

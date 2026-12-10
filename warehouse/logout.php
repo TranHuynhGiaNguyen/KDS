@@ -27,7 +27,5 @@ setcookie('WAREHOUSE_SESSID', '', [
 ]);
 
 // Quay về trang đăng nhập chính
-$kdsBase = rtrim(dirname(warehouse_base_url()), '/');
-
-header('Location: ' . $kdsBase . '/index.php?page=login');
+header('Location: ' . kds_url('index.php?page=login'));
 exit;

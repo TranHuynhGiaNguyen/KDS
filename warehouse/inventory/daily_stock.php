@@ -82,7 +82,7 @@ foreach ($dailyRows as $dr) {
       <p>Ghi nhận lượng hàng tồn lại mỗi ngày để đối chiếu trực tiếp với lượng sản phẩm bán ra bên KDS.</p>
     </div>
     <div class="header-action-group">
-      <a href="<?= e(dirname(warehouse_base_url()) . '/index.php?page=admin&mode=reconcile&date=' . urlencode($selectedDate)) ?>" class="btn btn-primary"><?= warehouse_svg('bar-chart', 16) ?><span>Đối chiếu Thực xuất KDS</span></a>
+      <a href="<?= e(kds_url('index.php?page=admin&mode=reconcile&date=' . urlencode($selectedDate))) ?>" class="btn btn-primary"><?= warehouse_svg('bar-chart', 16) ?><span>Đối chiếu Thực xuất KDS</span></a>
       <a href="<?= e(warehouse_url('inventory/inventory.php')) ?>" class="btn btn-outline"><?= warehouse_svg('arrow-left', 16) ?><span>Tồn kho hiện tại</span></a>
     </div>
   </div>

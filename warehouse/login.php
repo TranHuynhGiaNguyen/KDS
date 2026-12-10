@@ -13,7 +13,5 @@ if (!empty($_SESSION['user_id'])) {
   exit('Bạn không có quyền truy cập Quản lý kho.');
 }
 
-$kdsBase = rtrim(dirname(warehouse_base_url()), '/');
-
-header('Location: ' . $kdsBase . '/index.php?page=login');
+header('Location: ' . kds_url('index.php?page=login'));
 exit;

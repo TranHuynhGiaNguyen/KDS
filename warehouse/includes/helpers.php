@@ -50,6 +50,38 @@ if (!function_exists('warehouse_url')) {
     }
 }
 
+if (!function_exists('kds_base_url')) {
+    /** Lấy đường dẫn gốc của ứng dụng SmartDine KDS cha (chuẩn hóa / trên mọi HĐH, tránh // hoặc \). */
+    function kds_base_url(): string
+    {
+        $whBase = rtrim(str_replace('\\', '/', warehouse_base_url()), '/');
+        if ($whBase === '') {
+            return '';
+        }
+
+        $parent = str_replace('\\', '/', dirname($whBase));
+        if ($parent === '/' || $parent === '\\' || $parent === '.') {
+            return '';
+        }
+
+        return rtrim($parent, '/');
+    }
+}
+
+if (!function_exists('kds_url')) {
+    /** Tạo URL an toàn trỏ về trang quản trị/ứng dụng SmartDine KDS cha. */
+    function kds_url(string $path = ''): string
+    {
+        $base = kds_base_url();
+        $clean = ltrim($path, '/');
+        if ($clean === '') {
+            return $base === '' ? '/' : $base . '/';
+        }
+
+        return ($base === '' ? '' : $base) . '/' . $clean;
+    }
+}
+
 if (!function_exists('asset_url')) {
     function asset_url(string $relativePath): string
     {
