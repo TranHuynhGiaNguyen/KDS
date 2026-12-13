@@ -11,6 +11,10 @@ SELECT 'Buffet Thượng Hạng', 799000, 'uploads/dishes/menu_buffet_thuonghang
        'Trải nghiệm bò Wagyu thượng hạng, sườn non bò Mỹ và toàn bộ thực đơn Buffet không giới hạn.', 3, 'active'
 WHERE NOT EXISTS (SELECT 1 FROM `buffet_packages` WHERE `name` = 'Buffet Thượng Hạng');
 
+INSERT INTO `categories` (`name`, `slug`, `icon`, `description`, `sort_order`, `status`)
+SELECT 'Nước uống', 'nuoc-uong', '✦', '', 4, 'active'
+WHERE NOT EXISTS (SELECT 1 FROM `categories` WHERE `slug` = 'nuoc-uong' OR `name` = 'Nước uống');
+
 SET @cat_thit = (SELECT `id` FROM `categories` WHERE `slug` = 'bep-thit' OR `name` = 'Thịt' ORDER BY `id` ASC LIMIT 1);
 SET @cat_nong = (SELECT `id` FROM `categories` WHERE `slug` = 'bep-nong' OR `name` = 'Món nóng' ORDER BY `id` ASC LIMIT 1);
 SET @cat_nuoc = (SELECT `id` FROM `categories` WHERE `slug` = 'nuoc-uong' OR `name` = 'Nước uống' ORDER BY `id` ASC LIMIT 1);
