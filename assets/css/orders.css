@@ -2469,6 +2469,28 @@
     .pos-subcat-strip {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+    .pos-left-pane,
+    .pos-center-pane,
+    .pos-right-pane {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .pos-head-bar,
+    .pos-head-meta,
+    .pos-toolbar {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 390px) {
+    .pos-tile-grid,
+    .pos-dish-card-grid,
+    .pos-subcat-strip,
+    .kd-bottom-actions,
+    .kd-bill-drawer-grid {
+        grid-template-columns: 1fr;
+    }
 }
 
 @media print {

@@ -16,7 +16,32 @@ $isStockIn = ($currentScript === 'stock_in.php');
 $isImportPage = ($currentScript === 'inventory_import.php');
 $isStockHistory = ($currentScript === 'stock_history.php');
 ?>
-<aside class="sidebar">
+<header class="kds-mobile-bar">
+  <a class="kds-mobile-brand" href="<?= e(warehouse_url('inventory/daily_stock.php')) ?>">
+    <span class="brand-mark" style="width:32px;height:32px;border-radius:8px;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+        <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+        <line x1="12" y1="22.08" x2="12" y2="12"></line>
+      </svg>
+    </span>
+    <span>SmartDine Kho</span>
+  </a>
+  <div class="kds-mobile-bar-actions">
+    <span class="kds-mobile-role-pill"><?= e($roleMeta['label']) ?></span>
+    <button type="button" class="kds-mobile-menu-btn" id="kds-drawer-toggle" aria-controls="kds-sidebar-drawer" aria-expanded="false" aria-label="Mở menu kho">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+      <span>Menu</span>
+    </button>
+  </div>
+</header>
+<div class="kds-drawer-backdrop" id="kds-drawer-backdrop" aria-hidden="true"></div>
+
+<aside class="sidebar" id="kds-sidebar-drawer" aria-hidden="true">
+  <div class="sidebar-mobile-head">
+    <span>Menu Kho hàng</span>
+    <button type="button" class="sidebar-drawer-close" id="kds-drawer-close" aria-label="Đóng menu">✕</button>
+  </div>
   <a class="brand sidebar-brand" href="<?= e(warehouse_url('inventory/daily_stock.php')) ?>">
     <span class="brand-mark">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">

@@ -8,7 +8,7 @@ $aiQuickCategories = function_exists('getAllCategories') ? getAllCategories(true
 <!-- DẢI GỢI Ý MÓN KÈM TỰ ĐỘNG (AI SMART UPSELL) -->
 <div id="ai-upsell-drawer" class="ai-upsell-drawer" role="status" aria-live="polite">
   <div class="ai-upsell-main">
-    <img id="ai-upsell-thumb" src="" alt="Món gợi ý" class="ai-upsell-thumb">
+    <img id="ai-upsell-thumb" src="assets/images/dish-placeholder.svg" alt="Món gợi ý" class="ai-upsell-thumb">
     <div class="ai-upsell-info">
       <span class="ai-upsell-hint" id="ai-upsell-hint">
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>

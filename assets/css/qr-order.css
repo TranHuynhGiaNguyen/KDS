@@ -974,3 +974,47 @@ body.qr-order-body {
   line-height: 1.45;
   margin-bottom: 14px;
 }
+
+@media (max-width: 420px) {
+  .qr-topbar {
+    padding: 0 8px;
+    gap: 6px;
+    height: 54px;
+  }
+
+  .qr-brand-btn {
+    gap: 5px;
+    font-size: 13px;
+    min-width: 0;
+  }
+
+  .qr-brand-circle {
+    width: 30px;
+    height: 30px;
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .qr-topbar-right {
+    gap: 5px;
+    min-width: 0;
+    flex-shrink: 1;
+  }
+
+  .qr-btn-call-staff {
+    padding: 6px 9px;
+    font-size: 11px;
+    gap: 4px;
+  }
+
+  .qr-table-pill {
+    padding: 6px 9px;
+    font-size: 11px;
+  }
+
+  .qr-icon-btn {
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+  }
+}

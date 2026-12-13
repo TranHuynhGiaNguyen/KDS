@@ -1039,6 +1039,8 @@
   align-items: center;
   gap: 10px;
   overflow-x: auto;
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
   white-space: nowrap;
   padding: 12px 4px;
   margin: 18px 0 24px 0;
@@ -1050,6 +1052,20 @@
   -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid #f1f5f9;
   scrollbar-width: none;
+}
+
+@media (max-width: 768px) {
+  .category-list-top {
+    top: 0;
+    flex-wrap: wrap;
+    white-space: normal;
+    padding: 10px 0;
+    gap: 8px;
+  }
+  .category-list-top .category {
+    padding: 8px 13px;
+    font-size: 13px;
+  }
 }
 
 .category-list-top::-webkit-scrollbar {

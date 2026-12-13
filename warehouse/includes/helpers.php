@@ -82,6 +82,17 @@ if (!function_exists('kds_url')) {
     }
 }
 
+if (!function_exists('kds_asset_url')) {
+    /** Tạo URL tài nguyên thuộc thư mục gốc KDS kèm version chống cache cũ. */
+    function kds_asset_url(string $relativePath): string
+    {
+        $clean = ltrim($relativePath, '/\\');
+        $fullPath = __DIR__ . '/../../' . $clean;
+        $ver = is_file($fullPath) ? (string) filemtime($fullPath) : '1';
+        return kds_url($clean) . '?v=' . $ver;
+    }
+}
+
 if (!function_exists('asset_url')) {
     function asset_url(string $relativePath): string
     {

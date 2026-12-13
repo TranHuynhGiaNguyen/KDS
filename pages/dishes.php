@@ -1150,7 +1150,7 @@ $dishStats      = getDishStats();
       <input type="hidden" name="id" id="delete-dish-id" value="">
 
       <div style="display: flex; gap: 14px; align-items: center; margin-bottom: 16px;">
-        <img src="" id="delete-dish-img" style="width: 50px; height: 50px; border-radius: 8px; object-fit: cover;">
+        <img src="assets/images/dish-placeholder.svg" id="delete-dish-img" style="width: 50px; height: 50px; border-radius: 8px; object-fit: cover;">
         <div>
           <p style="margin: 0; font-size: 14px;">Món ăn: <strong id="delete-dish-name">...</strong></p>
           <small class="muted">Chọn phương thức xử lý an toàn bên dưới:</small>

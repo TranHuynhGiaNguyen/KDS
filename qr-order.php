@@ -327,7 +327,7 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
     </div>
     <div class="qr-modal-body" style="padding:16px;">
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px;">
-        <img id="qr-dish-modal-img" src="" alt="" style="width:76px;height:76px;border-radius:12px;object-fit:cover;background:#f3f4f6;">
+        <img id="qr-dish-modal-img" src="assets/images/dish-placeholder.svg" alt="" style="width:76px;height:76px;border-radius:12px;object-fit:cover;background:#f3f4f6;">
         <div style="flex:1;min-width:0;">
           <div id="qr-dish-modal-name" style="font-size:16px;font-weight:800;color:#111827;"></div>
           <div id="qr-dish-modal-price" style="font-size:14px;font-weight:700;color:#d92d20;margin-top:4px;"></div>

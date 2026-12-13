@@ -25,6 +25,8 @@ $menuCategories = getAllCategories(true);
 
 $menuDishes = getAllDishes('', 'visible', '');
 
+$buffetPackages = getAllBuffetPackages(true);
+
 /*
 |--------------------------------------------------------------------------
 | XỬ LÝ ĐƯỜNG DẪN ẢNH
@@ -90,6 +92,7 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
 
     <link rel="icon" type="image/png" href="<?= htmlspecialchars('../' . assetUrl('assets/images/ntk-favicon.png'), ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
+    <link rel="stylesheet" href="<?= htmlspecialchars('../' . assetUrl('assets/css/mobile-nav.css'), ENT_QUOTES, 'UTF-8') ?>">
 
     <!-- Không nạp CSS của KDS hoặc Homepage tại đây -->
 
@@ -274,13 +277,98 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
             padding: 0 24px 35px;
         }
 
+        .public-buffet-strip {
+            max-width: 1280px;
+            margin: 0 auto 28px;
+            padding: 0 24px;
+        }
+
+        .public-buffet-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+        }
+
+        .public-buffet-card {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 12px;
+            border-radius: 16px;
+            border: 1px solid #fed7aa;
+            background: #ffffff;
+            box-shadow: 0 8px 22px rgba(24, 28, 38, .05);
+        }
+
+        .public-buffet-card img {
+            width: 84px;
+            height: 84px;
+            border-radius: 12px;
+            object-fit: cover;
+            flex-shrink: 0;
+            background: #f1f5f9;
+        }
+
+        .public-buffet-card img[src$="dish-placeholder.svg"] {
+            object-fit: contain;
+            padding: 8px;
+        }
+
+        .public-buffet-meta {
+            min-width: 0;
+            flex: 1;
+        }
+
+        .public-buffet-meta span {
+            display: inline-block;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.8px;
+            text-transform: uppercase;
+            color: #c2410c;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            padding: 3px 8px;
+            border-radius: 999px;
+            margin-bottom: 5px;
+        }
+
+        .public-buffet-meta h3 {
+            margin: 0 0 4px;
+            font-size: 16px;
+            font-weight: 800;
+            color: #181c26;
+        }
+
+        .public-buffet-meta p {
+            margin: 0 0 6px;
+            font-size: 12.5px;
+            color: #667085;
+            line-height: 1.45;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .public-buffet-price {
+            font-size: 15px;
+            font-weight: 900;
+            color: #ea580c;
+        }
+
         .public-category-list {
             display: flex;
             align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
             gap: 10px;
+            padding: 8px 0;
+        }
 
-            overflow-x: auto;
-            padding: 8px 4px;
+        .public-food-image img[src$="dish-placeholder.svg"] {
+            object-fit: contain;
+            padding: 18px;
         }
 
         .public-category {
@@ -482,60 +570,79 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
            RESPONSIVE
         ========================================= */
 
-        @media (max-width: 900px) {
+        @media (max-width: 980px) {
+            .public-buffet-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
             .public-food-grid {
                 grid-template-columns: repeat(2, minmax(0, 1fr));
             }
 
             .public-menu-nav {
-                gap: 14px;
+                gap: 10px;
+            }
+
+            .public-menu-nav a:not(.public-reservation-btn) {
+                display: none;
             }
         }
 
         @media (max-width: 640px) {
             .public-menu-header-inner {
                 min-height: 68px;
-                padding: 0 15px;
+                padding: 0 14px;
             }
 
             .public-brand-logo-img {
                 height: 42px;
+                max-width: 125px;
             }
 
             .public-menu-nav {
                 gap: 8px;
             }
 
-            .public-menu-nav a:not(.public-reservation-btn) {
-                display: none;
-            }
-
             .public-reservation-btn {
                 padding: 10px 14px;
-                font-size: 12px;
+                font-size: 12.5px;
+                min-height: 42px;
+                display: inline-flex;
+                align-items: center;
             }
 
             .public-menu-hero {
-                padding: 52px 18px 28px;
+                padding: 40px 16px 24px;
             }
 
             .public-menu-hero h1 {
-                font-size: 36px;
+                font-size: clamp(28px, 8.5vw, 36px);
             }
 
+            .public-buffet-strip,
             .public-category-wrapper,
             .public-food-wrapper {
-                padding-right: 15px;
-                padding-left: 15px;
+                padding-right: 16px;
+                padding-left: 16px;
             }
 
+            .public-buffet-grid,
             .public-food-grid {
                 grid-template-columns: 1fr;
-                gap: 18px;
+                gap: 16px;
+            }
+
+            .public-category-list {
+                justify-content: flex-start;
+                gap: 8px;
+            }
+
+            .public-category {
+                padding: 9px 14px;
+                font-size: 13px;
             }
 
             .public-food-image {
-                height: 230px;
+                height: 220px;
             }
         }
     </style>
@@ -556,6 +663,7 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
                 <a href="index.php#gioi-thieu">Giới thiệu</a>
                 <a href="index.php#mon-noi-bat">Món nổi bật</a>
                 <a href="menu.php">Thực đơn</a>
+                <a href="booking-history.php">Tra cứu đặt bàn</a>
 
                 <a
                     class="public-reservation-btn"
@@ -563,10 +671,14 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
                 >
                     Đặt bàn
                 </a>
+                <button type="button" class="mobile-nav-toggle" aria-controls="site-mobile-drawer" aria-expanded="false" aria-label="Mở menu điều hướng">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                </button>
             </nav>
 
         </div>
     </header>
+    <?php $mobileActivePage = 'menu'; include __DIR__ . '/partials/mobile-drawer.php'; ?>
 
     <!-- HERO -->
 
@@ -592,6 +704,28 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
         </div>
 
     </section>
+
+    <?php if (!empty($buffetPackages)): ?>
+    <section class="public-buffet-strip" aria-label="Gói vé Buffet">
+        <div class="public-buffet-grid">
+            <?php foreach ($buffetPackages as $pkg):
+                $pkgImg = getPublicMenuImageUrl($pkg['image'] ?? '');
+            ?>
+            <div class="public-buffet-card">
+                <img src="<?= htmlspecialchars($pkgImg, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars($pkg['name'] ?? 'Gói Buffet', ENT_QUOTES, 'UTF-8') ?>" onerror="this.onerror=null;this.src='../assets/images/dish-placeholder.svg';">
+                <div class="public-buffet-meta">
+                    <span>Vé Buffet</span>
+                    <h3><?= htmlspecialchars($pkg['name'] ?? '', ENT_QUOTES, 'UTF-8') ?></h3>
+                    <?php if (!empty($pkg['description'])): ?>
+                        <p><?= htmlspecialchars($pkg['description'], ENT_QUOTES, 'UTF-8') ?></p>
+                    <?php endif; ?>
+                    <div class="public-buffet-price"><?= formatPrice($pkg['price_per_person'] ?? 0) ?> / người</div>
+                </div>
+            </div>
+            <?php endforeach; ?>
+        </div>
+    </section>
+    <?php endif; ?>
 
     <!-- CATEGORY -->
 
@@ -704,7 +838,8 @@ $restaurantEmail = $restaurant['email'] ?? 'trangianguyen123@gmail.com';
                             <div class="public-food-bottom">
 
                                 <span class="public-food-price">
-                                    <?= formatPrice($dish['price'] ?? 0) ?>
+                                    <?php $isFreeBuffet = (($dish['menu_type'] ?? '') === 'buffet' && (float) ($dish['price'] ?? 0) == 0); ?>
+                                    <?= $isFreeBuffet ? 'Theo gói Buffet' : formatPrice($dish['price'] ?? 0) ?>
                                 </span>
 
                                 <?php if ($isOutOfStock): ?>

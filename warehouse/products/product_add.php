@@ -79,6 +79,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <title>Thêm sản phẩm — SmartDine Kho</title>
   <link rel="stylesheet" href="<?= e(asset_url('assets/css/style.css')) ?>">
   <link rel="stylesheet" href="<?= e(asset_url('assets/css/header.css')) ?>">
+  <link rel="stylesheet" href="<?= e(kds_asset_url('assets/css/mobile-nav.css')) ?>">
   <link rel="stylesheet" href="<?= e(asset_url('assets/css/products.css')) ?>">
 </head>
 <body class="dashboard-body">

@@ -379,6 +379,10 @@ if ($pageFile !== '' && !is_file($pageFile)) {
         rel="stylesheet"
         href="<?= htmlspecialchars(assetUrl('assets/css/style.css'), ENT_QUOTES, 'UTF-8') ?>">
 
+    <link
+        rel="stylesheet"
+        href="<?= htmlspecialchars(assetUrl('assets/css/mobile-nav.css'), ENT_QUOTES, 'UTF-8') ?>">
+
     <!-- ADMIN -->
     <?php if ($page === 'admin'): ?>
 
@@ -565,6 +569,9 @@ if ($pageFile !== '' && !is_file($pageFile)) {
     <?php endif; ?>
 
     <!-- JAVASCRIPT CHUNG -->
+    <script
+        defer
+        src="<?= htmlspecialchars(assetUrl('assets/js/mobile-drawer.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
     <script
         defer
         src="<?= htmlspecialchars(assetUrl('assets/js/app.js'), ENT_QUOTES, 'UTF-8') ?>"></script>

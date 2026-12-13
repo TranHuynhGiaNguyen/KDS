@@ -275,6 +275,7 @@ foreach ($bookings as $item) {
     <link rel="icon" type="image/png" href="<?= h('../' . assetUrl('assets/images/ntk-favicon.png')) ?>">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
     <link rel="stylesheet" href="<?= h('../' . assetUrl('assets/css/home.css')) ?>">
+    <link rel="stylesheet" href="<?= h('../' . assetUrl('assets/css/mobile-nav.css')) ?>">
 
     <style>
         * { box-sizing: border-box; }
@@ -759,25 +760,24 @@ foreach ($bookings as $item) {
             border-top: 3px solid #f47b08;
         }
 
-        @media (max-width: 750px) {
+        @media (max-width: 980px) {
             .standalone-header {
-                padding: 13px 15px;
-                flex-wrap: wrap;
+                padding: 12px 16px;
                 gap: 12px;
             }
-
             .standalone-header nav {
-                order: 3;
-                width: 100%;
-                justify-content: center;
-                gap: 13px;
-                flex-wrap: wrap;
+                display: none;
             }
+        }
 
-            .standalone-header nav a { font-size: 12px; }
+        @media (max-width: 750px) {
+            .standalone-header {
+                padding: 12px 14px;
+                gap: 10px;
+            }
             .standalone-reserve { padding: 10px 13px; font-size: 12px; }
-            .history-container { margin: 35px auto 45px; }
-            .history-card { padding: 22px 16px; }
+            .history-container { margin: 28px auto 45px; }
+            .history-card { padding: 20px 16px; }
             .search-form { flex-direction: column; align-items: stretch; }
             .search-button { width: 100%; }
             .history-stats { grid-template-columns: repeat(2, 1fr); }
@@ -818,11 +818,17 @@ foreach ($bookings as $item) {
         <a class="active" href="booking-history.php">Lịch sử đặt bàn</a>
     </nav>
 
-    <a class="standalone-reserve" href="reservation.php">
-        Đặt bàn ngay
-    </a>
+    <div class="standalone-header-actions">
+        <a class="standalone-reserve" href="reservation.php">
+            Đặt bàn ngay
+        </a>
+        <button type="button" class="mobile-nav-toggle" aria-controls="site-mobile-drawer" aria-expanded="false" aria-label="Mở menu điều hướng">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
+    </div>
 
 </header>
+<?php $mobileActivePage = 'booking-history'; include __DIR__ . '/partials/mobile-drawer.php'; ?>
 
 <main class="history-container">
 

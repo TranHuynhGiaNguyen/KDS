@@ -524,6 +524,7 @@ $minDate = date('Y-m-d');
     <link rel="icon" type="image/png" href="<?= h('../' . assetUrl('assets/images/ntk-favicon.png')) ?>">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800;1,400&display=swap">
     <link rel="stylesheet" href="<?= h('../' . assetUrl('assets/css/home.css')) ?>">
+    <link rel="stylesheet" href="<?= h('../' . assetUrl('assets/css/mobile-nav.css')) ?>">
 
     <style>
         * {
@@ -1069,16 +1070,16 @@ $minDate = date('Y-m-d');
         }
 
         /* RESPONSIVE */
-        @media (max-width: 900px) {
+        @media (max-width: 980px) {
             .standalone-header {
-                flex-wrap: wrap;
-                gap: 15px;
+                padding: 12px 16px;
+                gap: 12px;
             }
-
             .standalone-header nav {
-                flex-wrap: wrap;
-                justify-content: center;
-                gap: 15px;
+                display: none;
+            }
+            .standalone-phone {
+                display: none;
             }
         }
 
@@ -1118,30 +1119,13 @@ $minDate = date('Y-m-d');
             }
 
             .standalone-header {
-                padding: 13px 15px;
-                gap: 12px;
-            }
-
-            .standalone-header nav {
-                order: 3;
-                width: 100%;
-                justify-content: center;
-                gap: 12px;
-            }
-
-            .standalone-header nav a {
-                font-size: 12px;
+                padding: 12px 14px;
+                gap: 10px;
             }
 
             .standalone-header-actions {
                 margin-left: auto;
                 gap: 8px;
-            }
-
-            .standalone-phone {
-                display: inline-flex;
-                padding: 9px 11px;
-                font-size: 12px;
             }
 
             .standalone-reserve {
@@ -1150,11 +1134,11 @@ $minDate = date('Y-m-d');
             }
 
             .reservation-container {
-                margin: 35px auto 45px;
+                margin: 28px auto 45px;
             }
 
             .reservation-card {
-                padding: 23px 17px;
+                padding: 20px 16px;
                 border-radius: 18px;
             }
 
@@ -1176,11 +1160,6 @@ $minDate = date('Y-m-d');
                 height: 40px;
             }
 
-            .standalone-header nav {
-                gap: 10px;
-            }
-
-            .standalone-phone,
             .standalone-reserve {
                 padding: 8px 10px;
                 font-size: 12px;
@@ -1215,9 +1194,13 @@ $minDate = date('Y-m-d');
         <a class="standalone-reserve" href="reservation.php">
             Đặt bàn ngay
         </a>
+        <button type="button" class="mobile-nav-toggle" aria-controls="site-mobile-drawer" aria-expanded="false" aria-label="Mở menu điều hướng">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+        </button>
     </div>
 
 </header>
+<?php $mobileActivePage = 'reservation'; include __DIR__ . '/partials/mobile-drawer.php'; ?>
 
 <main class="reservation-container">
 
