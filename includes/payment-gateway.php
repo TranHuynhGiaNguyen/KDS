@@ -27,6 +27,9 @@ function ensurePaymentIntentsSchema(PDO $pdo): void
             `discount_type` VARCHAR(20) NOT NULL DEFAULT 'none',
             `discount_value` INT NOT NULL DEFAULT 0,
             `voucher_code` VARCHAR(64) DEFAULT NULL,
+            `tip_amount` INT NOT NULL DEFAULT 0,
+            `vat_requested` TINYINT(1) NOT NULL DEFAULT 0,
+            `waiter_id` INT DEFAULT NULL,
             `status` ENUM('pending', 'paid', 'expired') NOT NULL DEFAULT 'pending',
             `provider` VARCHAR(40) DEFAULT NULL,
             `gateway_tx_id` VARCHAR(120) DEFAULT NULL,
@@ -42,14 +45,32 @@ function ensurePaymentIntentsSchema(PDO $pdo): void
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 
+    $addCol = static function (PDO $pdo, string $col, string $def): void {
+        $chk = $pdo->query("SHOW COLUMNS FROM `payment_intents` LIKE '" . str_replace("'", "''", $col) . "'");
+        if (!$chk || !$chk->fetchColumn()) {
+            $pdo->exec("ALTER TABLE `payment_intents` ADD COLUMN `{$col}` {$def}");
+        }
+    };
+    $addCol($pdo, 'tip_amount', 'INT NOT NULL DEFAULT 0');
+    $addCol($pdo, 'vat_requested', 'TINYINT(1) NOT NULL DEFAULT 0');
+    $addCol($pdo, 'waiter_id', 'INT DEFAULT NULL');
+
     $ready = true;
 }
 
 /**
- * Lưu hoặc cập nhật số tiền kỳ vọng + ưu đãi cho đơn đang chờ chuyển khoản QR.
+ * Lưu hoặc cập nhật số tiền kỳ vọng + ưu đãi + tip + yêu cầu xuất VAT cho đơn đang chờ chuyển khoản QR.
  */
-function upsertPaymentIntent(PDO $pdo, int $orderId, string $tableCode, int $expectedAmount, array $discount = []): ?array
-{
+function upsertPaymentIntent(
+    PDO $pdo,
+    int $orderId,
+    string $tableCode,
+    int $expectedAmount,
+    array $discount = [],
+    int $tipAmount = 0,
+    bool $vatRequested = false,
+    ?int $waiterId = null
+): ?array {
     if ($orderId <= 0 || $expectedAmount <= 0) {
         return null;
     }
@@ -64,19 +85,25 @@ function upsertPaymentIntent(PDO $pdo, int $orderId, string $tableCode, int $exp
     $discountValue = max(0, (int) ($discount['value'] ?? 0));
     $voucherCode   = trim((string) ($discount['voucher_code'] ?? ''));
     $voucherParam  = $voucherCode !== '' ? strtoupper($voucherCode) : null;
+    $tipVal        = max(0, $tipAmount);
+    $vatFlag       = $vatRequested ? 1 : 0;
+    $waiterVal     = ($waiterId !== null && $waiterId > 0) ? $waiterId : null;
 
     $stmt = $pdo->prepare("
         INSERT INTO `payment_intents` (
             `order_id`, `table_code`, `transfer_code`, `expected_amount`,
-            `discount_type`, `discount_value`, `voucher_code`, `status`
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+            `discount_type`, `discount_value`, `voucher_code`, `tip_amount`, `vat_requested`, `waiter_id`, `status`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         ON DUPLICATE KEY UPDATE
             `table_code`      = IF(`status` = 'paid', `table_code`, VALUES(`table_code`)),
             `transfer_code`   = IF(`status` = 'paid', `transfer_code`, VALUES(`transfer_code`)),
             `expected_amount` = IF(`status` = 'paid', `expected_amount`, VALUES(`expected_amount`)),
             `discount_type`   = IF(`status` = 'paid', `discount_type`, VALUES(`discount_type`)),
             `discount_value`  = IF(`status` = 'paid', `discount_value`, VALUES(`discount_value`)),
-            `voucher_code`    = IF(`status` = 'paid', `voucher_code`, VALUES(`voucher_code`))
+            `voucher_code`    = IF(`status` = 'paid', `voucher_code`, VALUES(`voucher_code`)),
+            `tip_amount`      = IF(`status` = 'paid', `tip_amount`, VALUES(`tip_amount`)),
+            `vat_requested`   = IF(`status` = 'paid', `vat_requested`, VALUES(`vat_requested`)),
+            `waiter_id`       = IF(`status` = 'paid', `waiter_id`, VALUES(`waiter_id`))
     ");
     $stmt->execute([
         $orderId,
@@ -86,6 +113,9 @@ function upsertPaymentIntent(PDO $pdo, int $orderId, string $tableCode, int $exp
         $discountType,
         $discountValue,
         $voucherParam,
+        $tipVal,
+        $vatFlag,
+        $waiterVal,
     ]);
 
     $fetch = $pdo->prepare("SELECT * FROM `payment_intents` WHERE `order_id` = ? LIMIT 1");
@@ -387,7 +417,9 @@ function processPaymentWebhookEvent(PDO $pdo, array $event): array
         $bill     = calculateBill($items, $discount);
     }
 
-    $requiredAmount = (int) $bill['total'];
+    $tipAmount      = max(0, (int) ($intent['tip_amount'] ?? 0));
+    $vatRequested   = !empty($intent['vat_requested']);
+    $requiredAmount = (int) $bill['total'] + $tipAmount;
     if ($requiredAmount <= 0) {
         return [
             'ok'      => false,
@@ -409,7 +441,12 @@ function processPaymentWebhookEvent(PDO $pdo, array $event): array
     }
 
     $assignment = getActiveTableAssignment($tableCode, $pdo);
-    $waiterId   = !empty($assignment['waiter_id']) ? (int) $assignment['waiter_id'] : null;
+    $waiterId   = !empty($intent['waiter_id'])
+        ? (int) $intent['waiter_id']
+        : (!empty($assignment['waiter_id']) ? (int) $assignment['waiter_id'] : (!empty($assignment['staff_id']) ? (int) $assignment['staff_id'] : null));
+    if ($waiterId !== null && !isActiveWaiter($pdo, $waiterId)) {
+        $waiterId = null;
+    }
 
     $invoiceId = checkoutTable(
         $pdo,
@@ -427,7 +464,9 @@ function processPaymentWebhookEvent(PDO $pdo, array $event): array
             'tx_id'            => $txId,
             'paid_amount'      => $amount,
             'raw_payload'      => $event['raw_payload'] ?? null,
-        ]
+        ],
+        $tipAmount,
+        $vatRequested
     );
 
     return [

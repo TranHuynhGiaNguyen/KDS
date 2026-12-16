@@ -10,6 +10,8 @@
 require_once __DIR__ . '/orders.php';
 require_once __DIR__ . '/ratings.php';
 require_once __DIR__ . '/tables.php';
+require_once __DIR__ . '/vat-invoice.php';
+require_once __DIR__ . '/tips.php';
 
 class CheckoutException extends DomainException {}
 
@@ -51,8 +53,20 @@ function fetchOpenOrderId(PDO $pdo, string $tableCode): ?int
     return $orderId === false ? null : (int) $orderId;
 }
 
-function checkoutTable(PDO $pdo, string $tableCode, array $discount, string $method, int $cashReceived, ?int $cashierId, ?int $waiterId = null, ?int $rating = null, string $ratingComment = '', array $gatewayMeta = []): int
-{
+function checkoutTable(
+    PDO $pdo,
+    string $tableCode,
+    array $discount,
+    string $method,
+    int $cashReceived,
+    ?int $cashierId,
+    ?int $waiterId = null,
+    ?int $rating = null,
+    string $ratingComment = '',
+    array $gatewayMeta = [],
+    int $tipAmount = 0,
+    bool $vatRequested = false
+): int {
     if (!isset(PAYMENT_METHODS[$method])) {
         throw new CheckoutException('Phương thức thanh toán không hợp lệ.');
     }
@@ -73,6 +87,8 @@ function checkoutTable(PDO $pdo, string $tableCode, array $discount, string $met
     ensurePaymentIntentsSchema($pdo);
     ensureTableMenuLocksSchema($pdo);
     ensureQrTableSessionsSchema($pdo);
+    ensureTipsSchema($pdo);
+    $tipAmount = max(0, $tipAmount);
     $pdo->beginTransaction();
 
     try {
@@ -111,13 +127,18 @@ function checkoutTable(PDO $pdo, string $tableCode, array $discount, string $met
             throw new CheckoutException('Hóa đơn không có món nào để thanh toán.');
         }
 
-        if ($method === 'cash' && $cashReceived < $bill['total']) {
-            throw new CheckoutException('Tiền khách đưa chưa đủ. Cần tối thiểu ' . formatMoney($bill['total']) . '.');
+        $payableTotal = (int) $bill['total'] + $tipAmount;
+
+        if ($method === 'cash' && $cashReceived < $payableTotal) {
+            throw new CheckoutException('Tiền khách đưa chưa đủ. Cần tối thiểu ' . formatMoney($payableTotal) . '.');
         }
 
-        $invoiceId = insertInvoice($pdo, $orderId, $tableCode, $bill);
-        insertPayment($pdo, $invoiceId, $bill['total'], $method, $cashReceived, $cashierId);
-        syncPaymentIntentPaidInTx($pdo, $orderId, $tableCode, $bill['total'], $invoiceId, $gatewayMeta);
+        $invoiceId = insertInvoice($pdo, $orderId, $tableCode, $bill, $tipAmount, $waiterId);
+        if ($vatRequested) {
+            createVatInvoiceRequestInTx($pdo, $invoiceId);
+        }
+        insertPayment($pdo, $invoiceId, $payableTotal, $method, $cashReceived, $cashierId);
+        syncPaymentIntentPaidInTx($pdo, $orderId, $tableCode, $payableTotal, $invoiceId, $gatewayMeta);
 
         try {
             createRatingLink($pdo, $invoiceId, $waiterId, $rating, $ratingComment);
@@ -158,14 +179,17 @@ function fetchOrderItemsById(PDO $pdo, int $orderId): array
     return $stmt->fetchAll();
 }
 
-function insertInvoice(PDO $pdo, int $orderId, string $tableCode, array $bill): int
+function insertInvoice(PDO $pdo, int $orderId, string $tableCode, array $bill, int $tipAmount = 0, ?int $waiterId = null): int
 {
     $voucherCode = !empty($bill['voucher_code']) ? strtoupper(trim($bill['voucher_code'])) : null;
+    $waiterVal   = ($waiterId !== null && $waiterId > 0) ? $waiterId : null;
+    $tipVal      = max(0, $tipAmount);
+    $tipStatus   = $tipVal > 0 ? 'pending' : 'none';
     $stmt = $pdo->prepare("
         INSERT INTO `invoices`
             (`order_id`, `table_code`, `subtotal`, `discount_type`, `discount_value`, `discount_amount`, `voucher_code`,
-             `service_fee`, `vat`, `total`, `service_rate`, `vat_rate`, `created_at`)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             `service_fee`, `vat`, `total`, `service_rate`, `vat_rate`, `tip_amount`, `tip_payout_status`, `waiter_id`, `created_at`)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ");
     $stmt->execute([
         $orderId,
@@ -180,6 +204,9 @@ function insertInvoice(PDO $pdo, int $orderId, string $tableCode, array $bill): 
         $bill['total'],
         $bill['service_rate'],
         $bill['vat_rate'],
+        $tipVal,
+        $tipStatus,
+        $waiterVal,
         currentTimeForDb(),
     ]);
     $invoiceId = (int) $pdo->lastInsertId();
@@ -207,13 +234,18 @@ function insertPayment(PDO $pdo, int $invoiceId, int $total, string $method, int
 
 function fetchInvoice(PDO $pdo, int $invoiceId): ?array
 {
+    ensureInvoiceExtrasSchema($pdo);
     $stmt = $pdo->prepare("
         SELECT v.*, p.`method`, p.`cash_received`, p.`change_amount`, p.`paid_at`, u.`fullname` AS `cashier`,
+               COALESCE(w.`fullname`, sw.`fullname`) AS `waiter_name`,
                o.`created_at` AS `time_in`
         FROM `invoices` v
         JOIN `orders` o ON o.`id` = v.`order_id`
         JOIN `payments` p ON p.`invoice_id` = v.`id`
         LEFT JOIN `users` u ON u.`id` = p.`cashier_id`
+        LEFT JOIN `users` w ON w.`id` = v.`waiter_id`
+        LEFT JOIN `service_ratings` sr ON sr.`invoice_id` = v.`id`
+        LEFT JOIN `users` sw ON sw.`id` = sr.`staff_id`
         WHERE v.`id` = ?
     ");
     $stmt->execute([$invoiceId]);
@@ -226,6 +258,14 @@ function fetchInvoice(PDO $pdo, int $invoiceId): ?array
     $lineStmt = $pdo->prepare('SELECT `item_name` AS `name`, `unit_price` AS `price`, `qty`, `amount` FROM `invoice_items` WHERE `invoice_id` = ? ORDER BY `id`');
     $lineStmt->execute([$invoiceId]);
 
+    $tipAmount    = max(0, (int) ($row['tip_amount'] ?? 0));
+    $vatRequested = !empty($row['vat_requested']);
+    $vatRequest   = $vatRequested ? fetchVatInvoiceRequestByInvoice($pdo, $invoiceId) : null;
+    $waiterName   = !empty($row['waiter_name']) ? (string) $row['waiter_name'] : null;
+    $cashierName  = !empty($row['cashier'])
+        ? (string) $row['cashier']
+        : ($row['method'] === 'qr' ? ($waiterName ?? 'Thanh toán QR tự động') : 'Không rõ');
+
     return [
         'id'            => (int) $row['id'],
         'code'          => formatInvoiceCode((int) $row['order_id']),
@@ -233,10 +273,18 @@ function fetchInvoice(PDO $pdo, int $invoiceId): ?array
         'paid_at'       => date('d/m/Y H:i', strtotime($row['paid_at'])),
         'paid_at_raw'   => $row['paid_at'],
         'time_in_raw'   => $row['time_in'],
-        'cashier'       => $row['cashier'] ?? 'Không rõ',
+        'cashier'       => $cashierName,
+        'waiter_id'     => !empty($row['waiter_id']) ? (int) $row['waiter_id'] : null,
+        'waiter_name'   => $waiterName,
         'method'        => $row['method'],
         'cash_received' => (int) $row['cash_received'],
         'change'        => (int) $row['change_amount'],
+        'tip_amount'    => $tipAmount,
+        'payable_total' => (int) $row['total'] + $tipAmount,
+        'vat_requested' => $vatRequested,
+        'vat_token'     => !empty($row['vat_token']) ? (string) $row['vat_token'] : null,
+        'vat_url'       => $vatRequest['url'] ?? null,
+        'vat_request'   => $vatRequest,
         'bill'          => [
             'lines'           => array_map(static fn(array $line): array => [
                 'name'   => $line['name'],
@@ -248,11 +296,13 @@ function fetchInvoice(PDO $pdo, int $invoiceId): ?array
             'discount_type'   => $row['discount_type'],
             'discount_value'  => (int) $row['discount_value'],
             'discount_amount' => (int) $row['discount_amount'],
+            'voucher_code'    => !empty($row['voucher_code']) ? (string) $row['voucher_code'] : null,
             'service_fee'     => (int) $row['service_fee'],
             'vat'             => (int) $row['vat'],
             'total'           => (int) $row['total'],
             'vat_rate'        => (float) $row['vat_rate'],
             'service_rate'    => (float) $row['service_rate'],
+            'tip_amount'      => $tipAmount,
         ],
     ];
 }

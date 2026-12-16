@@ -3,6 +3,15 @@
   if (!grid) return;
   let busy = false;
   let lastSnapshot = '';
+  function setChildren(parent, ...nodes) {
+    if (!parent) return;
+    while (parent.firstChild) {
+      parent.removeChild(parent.firstChild);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      parent.appendChild(nodes[i]);
+    }
+  }
   function el(tag, cls, text) {
     const node = document.createElement(tag);
     node.className = cls;
@@ -22,7 +31,7 @@
     const count = table.occupied_items + ' m\u00f3n';
     const guests = Number(table.guest_count) > 0 ? Number(table.guest_count) + ' kh\u00e1ch \xb7 ' : '';
     if (visual) {
-      node.replaceChildren(el('span', 'visual-table-code', table.code));
+      setChildren(node, el('span', 'visual-table-code', table.code));
       if (hasCall) {
         node.append(el('span', 'visual-table-call-badge', '\ud83d\udd14 G\u1ecdi NV'));
       }
@@ -37,14 +46,14 @@
       } else {
         bottom.append(el('span', 'table-amount-label', 'S\u1ed1 ti\u1ec1n'), el('b', 'table-amount-value', amount));
       }
-      node.replaceChildren(top, bottom);
+      setChildren(node, top, bottom);
     } else {
       const body = el('div', 'table-empty-body', '');
       body.append(el('span', 'table-number-only', 'B\u00e0n ' + table.code));
       if (hasCall) {
         body.append(el('span', 'table-call-pill', '\ud83d\udd14 G\u1ecdi NV'));
       }
-      node.replaceChildren(body);
+      setChildren(node, body);
     }
   }
   async function refresh() {

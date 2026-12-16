@@ -34,7 +34,11 @@ function renderBillSummary(array $bill, string $totalLabel = 'Tổng thanh toán
       <div class="summary-row"><span>Phí phục vụ (<?= escapeHtml($servicePercent) ?>%)</span><b><?= formatMoney($bill['service_fee']) ?></b></div>
     <?php endif; ?>
     <div class="summary-row"><span>Thuế VAT (<?= escapeHtml($vatPercent) ?>%)</span><b><?= formatMoney($bill['vat']) ?></b></div>
-    <div class="summary-row total"><span><?= escapeHtml($totalLabel) ?></span><b class="highlight-price"><?= formatMoney($bill['total']) ?></b></div>
+    <?php $tipAmount = max(0, (int) ($bill['tip_amount'] ?? 0)); ?>
+    <?php if ($tipAmount > 0): ?>
+      <div class="summary-row"><span>Tiền tip nhân viên</span><b>+<?= formatMoney($tipAmount) ?></b></div>
+    <?php endif; ?>
+    <div class="summary-row total"><span><?= escapeHtml($totalLabel) ?></span><b class="highlight-price"><?= formatMoney((int) $bill['total'] + $tipAmount) ?></b></div>
     <?php
     return ob_get_clean();
 }

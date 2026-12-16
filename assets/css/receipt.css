@@ -107,20 +107,21 @@
     }
 }
 
-.receipt-rate {
+.receipt-vat {
     margin-top: 12px;
     padding-top: 10px;
     border-top: 1px dashed #94a3b8;
     text-align: center;
-    font-size: 12px;
+    font-size: 11px;
+    line-height: 1.4;
 }
 
-.receipt-rate-qr {
-    width: 110px;
+.receipt-vat-qr {
+    width: 34mm;
     margin: 6px auto 0;
 }
 
-.receipt-rate-qr svg {
+.receipt-vat-qr svg {
     display: block;
     width: 100%;
     height: auto;

@@ -458,6 +458,10 @@ if ($pageFile !== '' && !is_file($pageFile)) {
             rel="stylesheet"
             href="<?= htmlspecialchars(assetUrl('assets/css/bills.css'), ENT_QUOTES, 'UTF-8') ?>">
 
+        <link
+            rel="stylesheet"
+            href="<?= htmlspecialchars(assetUrl('assets/css/receipt.css'), ENT_QUOTES, 'UTF-8') ?>">
+
         <script
             defer
             src="<?= htmlspecialchars(assetUrl('assets/js/bills.js'), ENT_QUOTES, 'UTF-8') ?>"></script>

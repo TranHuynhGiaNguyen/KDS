@@ -103,12 +103,14 @@
           <span>Tạm tính:</span>
           <b><?= formatMoney((int) $bill['subtotal']) ?></b>
         </div>
+        <?php if ((int) $bill['service_fee'] > 0): ?>
         <div class="pos-total-row">
-          <span>Phí phục vụ (5%):</span>
+          <span>Phí phục vụ (<?= escapeHtml($bill['service_rate'] * 100) ?>%):</span>
           <b><?= formatMoney((int) $bill['service_fee']) ?></b>
         </div>
+        <?php endif; ?>
         <div class="pos-total-row">
-          <span>Thuế VAT (8%):</span>
+          <span>Thuế VAT (<?= escapeHtml($bill['vat_rate'] * 100) ?>%):</span>
           <b><?= formatMoney((int) $bill['vat']) ?></b>
         </div>
         <div class="pos-total-row grand">

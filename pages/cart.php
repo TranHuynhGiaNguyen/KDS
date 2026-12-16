@@ -110,7 +110,7 @@
       <b id="cart-voucher-discount">-0đ</b>
     </div>
     <div class="summary-row">
-      <span>Phí phục vụ & bảo vệ môi trường (5%)</span>
+      <span>Thuế VAT (8%)</span>
       <b id="service-fee">0đ</b>
     </div>
     <div class="summary-row total">

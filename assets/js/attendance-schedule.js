@@ -188,10 +188,17 @@ document.addEventListener('DOMContentLoaded', () => {
         $('sched-stat-staff').textContent = String(s.scheduled_staff_count ?? 0);
     }
 
+    function clearChildren(el) {
+        if (!el) return;
+        while (el.firstChild) {
+            el.removeChild(el.firstChild);
+        }
+    }
+
     function renderCoverageGrid() {
         const grid = $('sched-coverage-grid');
         if (!grid || !state.data) return;
-        grid.replaceChildren();
+        clearChildren(grid);
 
         const cov = state.data.coverage || [];
         const corner = document.createElement('div');
@@ -319,7 +326,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function renderDayTimeline() {
         const container = $('sched-timeline');
         if (!container || !state.data) return;
-        container.replaceChildren();
+        clearChildren(container);
 
         const dayLabel = formatDisplayDate(state.data.date);
         $('sched-day-period-label').textContent = dayLabel;
@@ -536,8 +543,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const thead = $('sched-week-head');
         const tbody = $('sched-week-body');
         if (!thead || !tbody || !state.data) return;
-        thead.replaceChildren();
-        tbody.replaceChildren();
+        clearChildren(thead);
+        clearChildren(tbody);
 
         const days = state.data.days || [];
         const ws = state.data.week_start ? state.data.week_start.split('-').reverse().slice(0, 2).join('/') : '';
@@ -734,7 +741,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!startSel || !endSel) return;
 
         const build = (sel, minM, maxM, selectedVal, isEnd) => {
-            sel.replaceChildren();
+            clearChildren(sel);
             const seen = new Set();
             for (let m = minM; m <= maxM; m += 30) {
                 const val = formatMin(m, false);
@@ -782,7 +789,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function populateBatchDays(anchorDate) {
         const wrap = $('sched-batch-days');
         if (!wrap) return;
-        wrap.replaceChildren();
+        clearChildren(wrap);
         getWeekDaysForDate(anchorDate).forEach((d) => {
             const lbl = document.createElement('label');
             lbl.className = 'sched-day-chip';
@@ -800,7 +807,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function populateUserDropdown(selectedUserId) {
         const sel = $('sched-form-user');
         if (!sel || !state.data) return;
-        sel.replaceChildren();
+        clearChildren(sel);
         state.data.employees.forEach((emp) => {
             const opt = document.createElement('option');
             opt.value = String(emp.id);
@@ -873,7 +880,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const dlg = $('sched-modal-detail');
         const list = $('sched-detail-list');
         if (!dlg || !list) return;
-        list.replaceChildren();
+        clearChildren(list);
 
         const rows = [
             ['Nhân viên', `${emp?.fullname || '—'} (${emp?.employee_code || ''})`],
@@ -901,7 +908,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const dlg = $('sched-modal-targets');
         const table = $('sched-targets-table');
         if (!dlg || !table || !state.data) return;
-        table.replaceChildren();
+        clearChildren(table);
         $('sched-targets-error').textContent = '';
 
         const targets = state.data.targets || { BOH: {}, FOH: {} };

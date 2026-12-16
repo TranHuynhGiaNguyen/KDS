@@ -136,7 +136,7 @@ function seedDemoRevenueIfEmpty(PDO $pdo): void {
                 }
 
                 $afterDiscount = max(0, $subtotal - $discountAmt);
-                $serviceRate = 0.05;
+                $serviceRate = 0.0;
                 $vatRate = 0.08;
                 $serviceFee = (int) round($afterDiscount * $serviceRate);
                 $vat = (int) round(($afterDiscount + $serviceFee) * $vatRate);
@@ -226,10 +226,11 @@ function getRevenueByDate(PDO $pdo, string $date): array {
     $itemsSoldStmt->execute([$start, $end]);
     $totalItemsSold = (int) $itemsSoldStmt->fetchColumn();
 
-    // 3. Phân bổ phương thức thanh toán
+    // 3. Phân bổ phương thức thanh toán (tính theo doanh thu hóa đơn v.total, KHÔNG gồm tiền tip)
     $methodStmt = $pdo->prepare('
-        SELECT p.`method`, COUNT(p.`id`) AS `count`, COALESCE(SUM(p.`amount`), 0) AS `total`
+        SELECT p.`method`, COUNT(p.`id`) AS `count`, COALESCE(SUM(v.`total`), 0) AS `total`
         FROM `payments` p
+        JOIN `invoices` v ON v.`id` = p.`invoice_id`
         WHERE p.`paid_at` >= ? AND p.`paid_at` < ?
         GROUP BY p.`method`
     ');
@@ -469,10 +470,11 @@ function getRevenueByMonth(PDO $pdo, string $yearMonth): array {
     $itemsSoldStmt->execute([$monthStart, $monthEnd]);
     $totalItemsSold = (int) $itemsSoldStmt->fetchColumn();
 
-    // 3. Phân bổ phương thức thanh toán trong tháng
+    // 3. Phân bổ phương thức thanh toán trong tháng (không gồm tiền tip)
     $methodStmt = $pdo->prepare('
-        SELECT p.`method`, COUNT(p.`id`) AS `count`, COALESCE(SUM(p.`amount`), 0) AS `total`
+        SELECT p.`method`, COUNT(p.`id`) AS `count`, COALESCE(SUM(v.`total`), 0) AS `total`
         FROM `payments` p
+        JOIN `invoices` v ON v.`id` = p.`invoice_id`
         WHERE p.`paid_at` >= ? AND p.`paid_at` < ?
         GROUP BY p.`method`
     ');
@@ -504,8 +506,8 @@ function getRevenueByMonth(PDO $pdo, string $yearMonth): array {
             COALESCE(SUM(v.`discount_amount`), 0) AS `discount`,
             COALESCE(SUM(v.`service_fee` + v.`vat`), 0) AS `tax_fee`,
             COALESCE(SUM(v.`total`), 0) AS `revenue`,
-            COALESCE(SUM(CASE WHEN p.`method` = "qr" THEN p.`amount` ELSE 0 END), 0) AS `qr_total`,
-            COALESCE(SUM(CASE WHEN p.`method` = "cash" THEN p.`amount` ELSE 0 END), 0) AS `cash_total`
+            COALESCE(SUM(CASE WHEN p.`method` = "qr" THEN v.`total` ELSE 0 END), 0) AS `qr_total`,
+            COALESCE(SUM(CASE WHEN p.`method` = "cash" THEN v.`total` ELSE 0 END), 0) AS `cash_total`
         FROM `invoices` v
         JOIN `payments` p ON p.`invoice_id` = v.`id`
         WHERE p.`paid_at` >= ? AND p.`paid_at` < ?
@@ -701,10 +703,11 @@ function getRevenueByRange(PDO $pdo, string $startDate, string $endDate): array 
     $itemsSoldStmt->execute([$start, $end]);
     $totalItemsSold = (int) $itemsSoldStmt->fetchColumn();
 
-    // 3. Phân bổ phương thức thanh toán
+    // 3. Phân bổ phương thức thanh toán (tính theo doanh thu hóa đơn v.total, KHÔNG gồm tiền tip)
     $methodStmt = $pdo->prepare('
-        SELECT p.`method`, COUNT(p.`id`) AS `count`, COALESCE(SUM(p.`amount`), 0) AS `total`
+        SELECT p.`method`, COUNT(p.`id`) AS `count`, COALESCE(SUM(v.`total`), 0) AS `total`
         FROM `payments` p
+        JOIN `invoices` v ON v.`id` = p.`invoice_id`
         WHERE p.`paid_at` >= ? AND p.`paid_at` < ?
         GROUP BY p.`method`
     ');
@@ -736,8 +739,8 @@ function getRevenueByRange(PDO $pdo, string $startDate, string $endDate): array 
             COALESCE(SUM(v.`discount_amount`), 0) AS `discount_amount`,
             COALESCE(SUM(v.`service_fee` + v.`vat`), 0) AS `tax_fee_amount`,
             COALESCE(SUM(v.`total`), 0) AS `daily_revenue`,
-            COALESCE(SUM(CASE WHEN p.`method` = "cash" THEN p.`amount` ELSE 0 END), 0) AS `cash_amount`,
-            COALESCE(SUM(CASE WHEN p.`method` = "qr" THEN p.`amount` ELSE 0 END), 0) AS `qr_amount`
+            COALESCE(SUM(CASE WHEN p.`method` = "cash" THEN v.`total` ELSE 0 END), 0) AS `cash_amount`,
+            COALESCE(SUM(CASE WHEN p.`method` = "qr" THEN v.`total` ELSE 0 END), 0) AS `qr_amount`
         FROM `invoices` v
         JOIN `payments` p ON p.`invoice_id` = v.`id`
         WHERE p.`paid_at` >= ? AND p.`paid_at` < ?

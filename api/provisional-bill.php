@@ -1,7 +1,7 @@
 <?php
 /**
  * API (GET): phiếu tạm tính của một bàn để khách kiểm tra món.
- * Chỉ liệt kê món, số lượng, tạm tính, phí phục vụ và VAT; không có giảm giá hay tiền khách đưa.
+ * Chỉ liệt kê món, số lượng, tạm tính và VAT; không có giảm giá hay tiền khách đưa.
  */
 
 require_once __DIR__ . '/../includes/auth.php';

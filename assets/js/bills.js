@@ -54,4 +54,18 @@
         if (event.target.closest('[data-ticket-print]')) window.print();
         if (event.target.closest('[data-ticket-close]')) dialog.close();
     });
+
+    document.querySelectorAll('[data-print-tips]').forEach((btn) => {
+        btn.addEventListener('click', () => window.print());
+    });
+
+    document.querySelectorAll('form.tips-payout-form').forEach((form) => {
+        form.addEventListener('submit', (event) => {
+            const btn = form.querySelector('[data-confirm-payout]');
+            const msg = btn ? btn.dataset.confirmPayout : '';
+            if (msg && !confirm(msg)) {
+                event.preventDefault();
+            }
+        });
+    });
 })();

@@ -163,8 +163,15 @@ document.addEventListener('DOMContentLoaded', () => {
         updateButtons();
     }
 
+    function clearChildren(el) {
+        if (!el) return;
+        while (el.firstChild) {
+            el.removeChild(el.firstChild);
+        }
+    }
+
     function renderHistory(rows) {
-        history.replaceChildren();
+        clearChildren(history);
 
         if (!Array.isArray(rows) || rows.length === 0) {
             const row = history.insertRow();

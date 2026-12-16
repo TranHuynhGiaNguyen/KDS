@@ -12,6 +12,6 @@ return [
     'reduced_vat_rate'    => 0.08,
     'standard_vat_rate'   => 0.10,
     'vat_reduction_until' => '2026-12-31',
-    'service_fee_rate'    => 0.05,
+    'service_fee_rate'    => 0.0,
     'excluded_statuses'   => ['cancelled'],
 ];

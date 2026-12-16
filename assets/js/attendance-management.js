@@ -101,8 +101,15 @@ document.addEventListener('DOMContentLoaded', () => {
         return td;
     }
 
+    function clearChildren(el) {
+        if (!el) return;
+        while (el.firstChild) {
+            el.removeChild(el.firstChild);
+        }
+    }
+
     function emptyTable(body, columns, text) {
-        body.replaceChildren();
+        clearChildren(body);
 
         const row = document.createElement('tr');
         const td = cell(row, text);
@@ -113,7 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderEmployees() {
         const body = $('am-employees');
-        body.replaceChildren();
+        clearChildren(body);
 
         if (!employees.length) {
             emptyTable(body, 5, 'Không có nhân viên.');
@@ -156,7 +163,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const rows = Array.isArray(missedShifts) ? missedShifts : [];
         if (!rows.length) {
             card.hidden = true;
-            body.replaceChildren();
+            clearChildren(body);
             return;
         }
 
@@ -164,7 +171,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (badge) {
             badge.textContent = `${rows.length} ca chờ sửa`;
         }
-        body.replaceChildren();
+        clearChildren(body);
 
         rows.forEach(item => {
             const row = document.createElement('tr');
@@ -197,9 +204,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const previous = select.value;
         const role = $('am-role').value;
 
-        select.replaceChildren(
-            new Option('Tất cả nhân viên', '0')
-        );
+        clearChildren(select);
+        select.add(new Option('Tất cả nhân viên', '0'));
 
         employees
             .filter(e => !role || e.role === role)
@@ -267,7 +273,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function renderReport(data) {
         const body = $('am-report');
-        body.replaceChildren();
+        clearChildren(body);
 
         $('am-shifts').textContent = data.summary.total_shifts;
         $('am-closed').textContent = data.summary.completed_shifts;
@@ -405,7 +411,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 attendance_id: id
             });
 
-            content.replaceChildren();
+            clearChildren(content);
 
             if (!data.rows.length) {
                 content.textContent = 'Chưa có điều chỉnh.';

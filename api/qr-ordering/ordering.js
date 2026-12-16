@@ -196,12 +196,9 @@
 
   function summary(total) {
     const box = el('section', '', 'summary');
-    const fee = Math.round(total * 0.05);
-
     const rows = [
       ['T\u1ea1m t\xednh', total],
-      ['Ph\xed ph\u1ee5c v\u1ee5 (5%)', fee],
-      ['T\u1ed5ng c\u1ed9ng', total + fee]
+      ['T\u1ed5ng c\u1ed9ng', total]
     ];
 
     rows.forEach(([name, value]) => {
@@ -218,11 +215,21 @@
     return box;
   }
 
+  function setChildren(parent, ...nodes) {
+    if (!parent) return;
+    while (parent.firstChild) {
+      parent.removeChild(parent.firstChild);
+    }
+    for (let i = 0; i < nodes.length; i++) {
+      parent.appendChild(nodes[i]);
+    }
+  }
+
   function renderMenu(resetScroll = false) {
     const scrollTop = resetScroll
       ? 0
       : content.querySelector('.food-grid')?.scrollTop || 0;
-    content.replaceChildren();
+    setChildren(content);
 
     const searchBox = el('label', '', 'search-box');
     const input = document.createElement('input');
@@ -262,7 +269,7 @@
     );
 
     function renderCards() {
-      grid.replaceChildren();
+      setChildren(grid);
 
       const list = state.menu.filter(dish =>
         (
@@ -342,7 +349,7 @@ content.append(searchBox, banner, layout);
   }
 
   function renderCart() {
-    content.replaceChildren();
+    setChildren(content);
 
     const cart = state.cart;
     const list = el('section', '', 'cart-items');
@@ -505,13 +512,15 @@ content.append(searchBox, banner, layout);
 
     document.querySelector('#dish-note').value = '';
 
-    document.querySelector('#dish-photo').replaceChildren(
+    setChildren(
+      document.querySelector('#dish-photo'),
       photo(dish)
     );
 
     const toppings = document.querySelector('#dish-toppings');
 
-    toppings.replaceChildren(
+    setChildren(
+      toppings,
       el('legend', 'Topping th\xeam')
     );
 
@@ -717,7 +726,7 @@ content.append(searchBox, banner, layout);
   }
 
   function renderDetails() {
-    content.replaceChildren();
+    setChildren(content);
 
     const head = el('section', '', 'table-heading');
     const line = el('div', '', 'table-title');
@@ -793,7 +802,7 @@ content.append(searchBox, banner, layout);
   }
 
   function renderTracking() {
-    content.replaceChildren();
+    setChildren(content);
 
     if (!orders.length) {
       content.append(
@@ -930,7 +939,8 @@ content.append(searchBox, banner, layout);
   }
 
   function renderOperations() {
-    content.replaceChildren(
+    setChildren(
+      content,
       el('h1', '\u0110\u01a1n g\u1ecdi m\xf3n QR')
     );
 
@@ -1030,7 +1040,8 @@ content.append(searchBox, banner, layout);
       renderOperations();
 
     } else if (!state) {
-      content.replaceChildren(
+      setChildren(
+        content,
         el(
           'p',
           'Ch\u01b0a \u0111\u1ecdc \u0111\u01b0\u1ee3c d\u1eef li\u1ec7u. Vui l\xf2ng t\u1ea3i l\u1ea1i trang.',

@@ -1090,8 +1090,8 @@ const QR_DATA = {
           <div class="qr-bill-summary-card">
             <div class="qr-bill-row"><span>Tạm tính món đã gọi</span><b>${formatMoney(bill.subtotal)}</b></div>
             ${Number(bill.discount_amount || 0) > 0 ? `<div class="qr-bill-row" style="color:#059669;"><span>Giảm giá / Voucher</span><b>-${formatMoney(bill.discount_amount)}</b></div>` : ''}
-            <div class="qr-bill-row"><span>Phí phục vụ (5%)</span><b>${formatMoney(bill.service_fee)}</b></div>
-            <div class="qr-bill-row"><span>Thuế VAT (8%)</span><b>${formatMoney(bill.vat)}</b></div>
+            ${Number(bill.service_fee || 0) > 0 ? `<div class="qr-bill-row"><span>Phí phục vụ</span><b>${formatMoney(bill.service_fee)}</b></div>` : ''}
+            <div class="qr-bill-row"><span>Thuế VAT (${bill.vat_rate ? (Math.round(Number(bill.vat_rate) * 1000) / 10) : 8}%)</span><b>${formatMoney(bill.vat)}</b></div>
             <div class="qr-bill-row total"><span>Tổng cộng thanh toán</span><b>${formatMoney(bill.total)}</b></div>
           </div>
 

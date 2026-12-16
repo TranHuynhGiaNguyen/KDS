@@ -29,6 +29,13 @@ document.addEventListener('DOMContentLoaded', () => {
     let minimized = false;
     let polling = false;
 
+    function clearChildren(el) {
+        if (!el) return;
+        while (el.firstChild) {
+            el.removeChild(el.firstChild);
+        }
+    }
+
     function formatPin(pin) {
         const s = String(pin || '');
         return s.length === 6 ? `${s.slice(0, 3)} ${s.slice(3)}` : '------';
@@ -169,7 +176,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (widget && widgetGrid) {
             if (!hasItems || inlineVisible) {
                 widget.hidden = true;
-                widgetGrid.replaceChildren();
+                clearChildren(widgetGrid);
             } else {
                 widget.hidden = false;
                 syncGrid(widgetGrid, currentItems);

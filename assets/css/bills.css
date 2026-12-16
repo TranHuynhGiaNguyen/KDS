@@ -69,3 +69,106 @@
     margin: 12px 0 0;
     text-align: center;
 }
+
+.tips-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.tips-kpi-card {
+    padding: 14px 16px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.tips-kpi-card.is-pending {
+    background: #fffbeb;
+    border-color: #fde68a;
+}
+
+.tips-kpi-card.is-drawer {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.tips-kpi-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.tips-kpi-value {
+    font-size: 20px;
+    font-weight: 800;
+    color: var(--ink);
+}
+
+.tips-kpi-card small {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.4;
+}
+
+.tips-section-title {
+    margin: 0 0 10px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.tips-pending-amt {
+    color: #b45309;
+}
+
+.tips-payout-form {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: nowrap;
+}
+
+.tips-payout-form select,
+.tips-payout-form input[type='text'] {
+    padding: 6px 8px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+    font-size: 12.5px;
+    background: #fff;
+}
+
+.tips-payout-form input[type='text'] {
+    width: 130px;
+}
+
+.tip-print-slip {
+    display: none;
+}
+
+@media print {
+    .sidebar {
+        display: none !important;
+    }
+
+    .dashboard-body {
+        background: #fff;
+    }
+
+    .dashboard-main {
+        margin: 0;
+        padding: 0;
+    }
+
+    .dashboard-main>*:not(.tip-print-slip) {
+        display: none !important;
+    }
+
+    .dashboard-main>.tip-print-slip {
+        display: block !important;
+    }
+}

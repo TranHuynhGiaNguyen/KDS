@@ -19,6 +19,7 @@ $attendanceIdentityStmt->execute([
 $attendanceIdentity = $attendanceIdentityStmt->fetch(PDO::FETCH_ASSOC);
 
 require_once __DIR__ . '/../includes/attendance-schedule.php';
+require_once __DIR__ . '/../includes/tips.php';
 $todayScheduledShifts = [];
 try {
     $todayScheduledShifts = scheduleGetUserShiftsForDate(
@@ -27,6 +28,13 @@ try {
     );
 } catch (Throwable $e) {
     $todayScheduledShifts = [];
+}
+
+$myTodayTips = ['invoice_count' => 0, 'cash_tip' => 0, 'qr_tip' => 0, 'pending_total' => 0, 'paid_out_total' => 0, 'total_tip' => 0];
+try {
+    $myTodayTips = fetchMyDailyTips(getOrdersDb(), (int) ($_SESSION['user_id'] ?? 0));
+} catch (Throwable $e) {
+    $myTodayTips = ['invoice_count' => 0, 'cash_tip' => 0, 'qr_tip' => 0, 'pending_total' => 0, 'paid_out_total' => 0, 'total_tip' => 0];
 }
 
 ?>
@@ -105,6 +113,31 @@ try {
             <button type="button" id="attendance-open-schedule" class="attendance-open-schedule-btn">
                 Xem lịch làm việc (Ngày / Tuần) →
             </button>
+        </div>
+
+        <div class="attendance-today-schedule" style="margin-top: 8px; background: #f0f9ff; border-color: #bae6fd;">
+            <div class="attendance-today-schedule-info">
+                <strong>Tip hôm nay của bạn:</strong>
+                <?php if ((int) $myTodayTips['total_tip'] <= 0): ?>
+                    <span>0đ (chưa phát sinh tip hôm nay)</span>
+                <?php else: ?>
+                    <span class="attendance-today-shift-pill" style="background:#e0f2fe;color:#0369a1;border-color:#7dd3fc;">
+                        <?= formatMoney((int) $myTodayTips['total_tip']) ?> (<?= (int) $myTodayTips['invoice_count'] ?> bàn)
+                    </span>
+                    <?php if ((int) $myTodayTips['pending_total'] > 0): ?>
+                        <span style="color:#b45309;font-weight:600;">
+                            Chờ nhận: <?= formatMoney((int) $myTodayTips['pending_total']) ?>
+                        </span>
+                    <?php else: ?>
+                        <span style="color:#047857;font-weight:600;">✓ Đã nhận đủ</span>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+            <?php if (in_array(currentRole(), ['admin', 'shift_manager'], true)): ?>
+                <a href="index.php?page=bills&tab=tips" class="attendance-open-schedule-btn" style="text-decoration:none;">
+                    Quản lý phát tip →
+                </a>
+            <?php endif; ?>
         </div>
 
         <div class="attendance-clock-panel">

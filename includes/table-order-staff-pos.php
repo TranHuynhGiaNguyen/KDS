@@ -302,8 +302,8 @@
     <div class="kd-bill-drawer" data-pos-kiemdo-bill hidden>
       <div class="kd-bill-drawer-grid">
         <div><span>Tạm tính:</span><b><?= formatMoney((int) $bill['subtotal']) ?></b></div>
-        <div><span>Phí phục vụ (5%):</span><b><?= formatMoney((int) $bill['service_fee']) ?></b></div>
-        <div><span>Thuế VAT (8%):</span><b><?= formatMoney((int) $bill['vat']) ?></b></div>
+        <?php if ((int) $bill['service_fee'] > 0): ?><div><span>Phí phục vụ (<?= escapeHtml($bill['service_rate'] * 100) ?>%):</span><b><?= formatMoney((int) $bill['service_fee']) ?></b></div><?php endif; ?>
+        <div><span>Thuế VAT (<?= escapeHtml($bill['vat_rate'] * 100) ?>%):</span><b><?= formatMoney((int) $bill['vat']) ?></b></div>
         <div class="is-total"><span>Tổng cộng:</span><b><?= formatMoney((int) $bill['total']) ?></b></div>
       </div>
     </div>

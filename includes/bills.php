@@ -6,6 +6,7 @@
 
 require_once __DIR__ . '/orders.php';
 require_once __DIR__ . '/checkout.php';
+require_once __DIR__ . '/vat-invoice.php';
 
 const BILLS_LIST_LIMIT = 100;
 
@@ -51,6 +52,7 @@ function fetchItemBills(PDO $pdo, string $tableCode, string $date): array {
 }
 
 function fetchInvoiceList(PDO $pdo, string $tableCode, string $date): array {
+    ensureInvoiceExtrasSchema($pdo);
     $where  = ['1 = 1'];
     $params = [];
 
@@ -66,22 +68,35 @@ function fetchInvoiceList(PDO $pdo, string $tableCode, string $date): array {
     }
 
     $stmt = $pdo->prepare('
-        SELECT v.`id`, v.`order_id`, v.`table_code`, v.`total`, p.`method`, p.`paid_at`, u.`fullname`
+        SELECT v.`id`, v.`order_id`, v.`table_code`, v.`total`, v.`tip_amount`, v.`vat_requested`,
+               p.`method`, p.`paid_at`, u.`fullname`,
+               COALESCE(w.`fullname`, sw.`fullname`) AS `waiter_name`,
+               vr.`submitted_at` AS `vat_submitted_at`, vr.`company_name` AS `vat_company`, vr.`tax_code` AS `vat_tax_code`
         FROM `invoices` v
         JOIN `payments` p ON p.`invoice_id` = v.`id`
         LEFT JOIN `users` u ON u.`id` = p.`cashier_id`
+        LEFT JOIN `users` w ON w.`id` = v.`waiter_id`
+        LEFT JOIN `service_ratings` sr ON sr.`invoice_id` = v.`id`
+        LEFT JOIN `users` sw ON sw.`id` = sr.`staff_id`
+        LEFT JOIN `vat_invoice_requests` vr ON vr.`invoice_id` = v.`id`
         WHERE ' . implode(' AND ', $where) . '
         ORDER BY p.`paid_at` DESC, v.`id` DESC
         LIMIT ' . BILLS_LIST_LIMIT);
     $stmt->execute($params);
 
     return array_map(static fn(array $row): array => [
-        'id'      => (int) $row['id'],
-        'code'    => formatInvoiceCode((int) $row['order_id']),
-        'table'   => $row['table_code'],
-        'total'   => (int) $row['total'],
-        'method'  => PAYMENT_METHODS[$row['method']] ?? $row['method'],
-        'paid_at' => date('d/m/Y H:i', strtotime($row['paid_at'])),
-        'cashier' => $row['fullname'] ?? 'Không rõ',
+        'id'            => (int) $row['id'],
+        'code'          => formatInvoiceCode((int) $row['order_id']),
+        'table'         => $row['table_code'],
+        'total'         => (int) $row['total'],
+        'tip_amount'    => max(0, (int) ($row['tip_amount'] ?? 0)),
+        'payable_total' => (int) $row['total'] + max(0, (int) ($row['tip_amount'] ?? 0)),
+        'method'        => PAYMENT_METHODS[$row['method']] ?? $row['method'],
+        'paid_at'       => date('d/m/Y H:i', strtotime($row['paid_at'])),
+        'cashier'       => !empty($row['fullname']) ? $row['fullname'] : ($row['method'] === 'qr' ? ($row['waiter_name'] ?? 'Thanh toán QR tự động') : 'Không rõ'),
+        'vat_requested' => !empty($row['vat_requested']),
+        'vat_submitted' => !empty($row['vat_submitted_at']),
+        'vat_company'   => (string) ($row['vat_company'] ?? ''),
+        'vat_tax_code'  => (string) ($row['vat_tax_code'] ?? ''),
     ], $stmt->fetchAll());
 }

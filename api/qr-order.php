@@ -171,6 +171,7 @@ function buildQrOrderStatePayload(PDO $pdo, array $tableCtx): array
             'discount_amount' => (int) ($bill['discount_amount'] ?? 0),
             'service_fee'     => (int) $bill['service_fee'],
             'vat'             => (int) $bill['vat'],
+            'vat_rate'        => (float) $bill['vat_rate'],
             'total'           => (int) $bill['total'],
         ],
     ];

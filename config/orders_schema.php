@@ -47,6 +47,12 @@ function initOrderTables(PDO $pdo): void
             `total` INT NOT NULL,
             `service_rate` DECIMAL(5,4) NOT NULL,
             `vat_rate` DECIMAL(5,4) NOT NULL,
+            `tip_amount` INT NOT NULL DEFAULT 0,
+            `tip_payout_status` ENUM('none', 'pending', 'paid_out') NOT NULL DEFAULT 'none',
+            `tip_payout_id` INT DEFAULT NULL,
+            `vat_requested` TINYINT(1) NOT NULL DEFAULT 0,
+            `vat_token` CHAR(32) DEFAULT NULL,
+            `waiter_id` INT DEFAULT NULL,
             `created_at` DATETIME NOT NULL,
             CONSTRAINT fk_invoices_order FOREIGN KEY (`order_id`) REFERENCES `orders`(`id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
@@ -111,6 +117,42 @@ function initOrderTables(PDO $pdo): void
             `rated_at` DATETIME DEFAULT NULL,
             INDEX idx_service_ratings_staff (`staff_id`),
             CONSTRAINT fk_service_ratings_invoice FOREIGN KEY (`invoice_id`) REFERENCES `invoices`(`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `vat_invoice_requests` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `invoice_id` INT NOT NULL,
+            `token` CHAR(32) NOT NULL,
+            `company_name` VARCHAR(255) DEFAULT NULL,
+            `tax_code` VARCHAR(40) DEFAULT NULL,
+            `address` VARCHAR(500) DEFAULT NULL,
+            `email` VARCHAR(255) DEFAULT NULL,
+            `submitted_at` DATETIME DEFAULT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            UNIQUE KEY `uniq_vat_invoice_id` (`invoice_id`),
+            UNIQUE KEY `uniq_vat_token` (`token`),
+            CONSTRAINT `fk_vat_req_invoice` FOREIGN KEY (`invoice_id`) REFERENCES `invoices`(`id`) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    ");
+
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS `tip_payouts` (
+            `id` INT AUTO_INCREMENT PRIMARY KEY,
+            `staff_id` INT DEFAULT NULL,
+            `payout_date` DATE NOT NULL,
+            `invoice_count` INT NOT NULL DEFAULT 0,
+            `cash_tip_total` INT NOT NULL DEFAULT 0,
+            `qr_tip_total` INT NOT NULL DEFAULT 0,
+            `total_amount` INT NOT NULL DEFAULT 0,
+            `payout_method` ENUM('cash_drawer', 'bank_transfer') NOT NULL DEFAULT 'cash_drawer',
+            `paid_by` INT DEFAULT NULL,
+            `note` VARCHAR(255) DEFAULT NULL,
+            `paid_at` DATETIME NOT NULL,
+            INDEX `idx_tip_payout_date` (`payout_date`),
+            INDEX `idx_tip_payout_staff` (`staff_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
 

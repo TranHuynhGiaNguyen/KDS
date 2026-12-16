@@ -57,8 +57,13 @@ try {
     respondJson(422, ['error' => $e->getMessage()]);
 }
 
-if ($orderId !== null && $bill['total'] > 0) {
-    upsertPaymentIntent($pdo, (int) $orderId, $tableCode, (int) $bill['total'], $discount);
+$tipAmount    = max(0, (int) ($_POST['tip_amount'] ?? 0));
+$vatRequested = !empty($_POST['vat_requested']) && $_POST['vat_requested'] !== '0';
+$waiterId     = max(0, (int) ($_POST['waiter_id'] ?? 0));
+$payableTotal = (int) $bill['total'] + $tipAmount;
+
+if ($orderId !== null && $payableTotal > 0) {
+    upsertPaymentIntent($pdo, (int) $orderId, $tableCode, $payableTotal, $discount, $tipAmount, $vatRequested, $waiterId > 0 ? $waiterId : null);
 }
 
 respondJson(200, [
@@ -74,9 +79,17 @@ respondJson(200, [
     'voucher_message'     => $vRes['message'] ?? null,
     'capped_by_50'        => !empty($bill['voucher_capped_by_50']) || !empty($vRes['capped_by_50']),
     'voucher_cap_amount'  => (int) ($bill['voucher_cap_amount'] ?? calculateVoucherBillCap((int) $bill['subtotal'])),
+    'vat'                 => formatMoney($bill['vat']),
+    'vat_raw'             => (int) $bill['vat'],
+    'vat_rate'            => (float) $bill['vat_rate'],
+    'tip_amount'          => formatMoney($tipAmount),
+    'tip_amount_raw'      => $tipAmount,
+    'vat_requested'       => $vatRequested,
     'total'               => formatMoney($bill['total']),
-    'total_raw'           => $bill['total'],
+    'total_raw'           => (int) $bill['total'],
+    'payable_total'       => formatMoney($payableTotal),
+    'payable_total_raw'   => $payableTotal,
     'order_id'            => (int) ($orderId ?? 0),
     'transfer_content'    => $orderId !== null ? formatTransferContent((int) $orderId, $tableCode) : '—',
-    'qr_payload'          => buildInvoiceQrPayload($orderId, $tableCode, $bill['total']),
+    'qr_payload'          => buildInvoiceQrPayload($orderId, $tableCode, $payableTotal),
 ]);

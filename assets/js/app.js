@@ -66,7 +66,7 @@ function renderCartPage() {
   }
 
   const afterDiscount = Math.max(0, subtotal - discountAmount);
-  const fee = Math.round(afterDiscount * 0.05);
+  const fee = Math.round(afterDiscount * 0.08);
 
   const countEl = document.querySelector('#cart-items-count');
   if (countEl) countEl.textContent = `(${count} món)`;

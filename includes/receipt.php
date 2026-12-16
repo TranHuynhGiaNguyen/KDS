@@ -28,8 +28,7 @@ function buildInvoiceReceipt(array $invoice): array
     'time_out'       => $invoice['paid_at_raw'],
     'bill'           => $invoice['bill'],
     'total_label'    => 'Tổng thanh toán',
-    'show_qr'        => true,
-    'rating_url'     => $invoice['rating_url'] ?? null,
+    'vat_url'        => !empty($invoice['vat_requested']) ? ($invoice['vat_url'] ?? null) : null,
   ];
 }
 
@@ -46,7 +45,7 @@ function buildProvisionalReceipt(string $tableCode, array $bill, ?string $timeIn
     'time_out'       => currentTimeForDb(),
     'bill'           => $bill,
     'total_label'    => 'Tổng cộng',
-    'show_qr'        => false,
+    'vat_url'        => null,
   ];
 }
 
@@ -103,16 +102,10 @@ function renderReceipt(array $data): string
       <?= renderBillSummary($bill, $data['total_label']) ?>
     </div>
 
-    <?php if ($data['show_qr']): ?>
-      <div class="receipt-qr">
-        <img src="<?= escapeHtml($restaurant['payment_qr']) ?>" alt="Mã QR của quán">
-      </div>
-    <?php endif; ?>
-
-    <?php if (!empty($data['rating_url'])): ?>
-      <div class="receipt-rate">
-        <b>Quét mã để đánh giá phục vụ</b>
-        <div class="receipt-rate-qr" data-rate-qr="<?= escapeHtml($data['rating_url']) ?>"></div>
+    <?php if (!empty($data['vat_url'])): ?>
+      <div class="receipt-vat">
+        <b>Quét mã khai báo thông tin<br>xuất hóa đơn VAT</b>
+        <div class="receipt-vat-qr" data-vat-qr="<?= escapeHtml($data['vat_url']) ?>"></div>
       </div>
     <?php endif; ?>
 
