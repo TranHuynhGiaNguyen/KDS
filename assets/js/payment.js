@@ -69,6 +69,9 @@
     const staffRating = form.querySelector('[data-staff-rating]');
 
     const vatCheckbox = form.querySelector('#pk-vat-checkbox');
+    const ratingRadios = form.querySelectorAll('input[name="rating"]');
+    const ratingLabel = form.querySelector('[data-pk-rating-label]');
+    const ratingCommentInput = form.querySelector('#pk-rating-comment');
 
     const modal = form.querySelector('#pk-pay-modal');
     const closeModalBtns = form.querySelectorAll('[data-pk-close-modal]');
@@ -238,6 +241,11 @@
         body.set('tip_amount', String(tipAmount));
         body.set('vat_requested', vatCheckbox && vatCheckbox.checked ? '1' : '0');
         body.set('waiter_id', waiterHidden ? waiterHidden.value : '0');
+        if (ratingRadios.length > 0) {
+            const checkedStar = form.querySelector('input[name="rating"]:checked');
+            body.set('rating', checkedStar ? checkedStar.value : '0');
+            body.set('rating_comment', ratingCommentInput ? ratingCommentInput.value.trim() : '');
+        }
 
         const response = await fetch(form.dataset.calculateUrl, { method: 'POST', body });
         const result = await response.json();
@@ -341,6 +349,15 @@
             const clean = tipInput.value.replace(/\D+/g, '');
             tipAmount = clean === '' ? 0 : Number(clean);
             updateTotalsUi();
+        });
+    }
+
+    // Đánh giá sao inline (role staff)
+    if (ratingRadios.length > 0 && ratingLabel) {
+        ratingRadios.forEach((radio) => {
+            radio.addEventListener('change', () => {
+                ratingLabel.textContent = radio.dataset.ratingText || '';
+            });
         });
     }
 

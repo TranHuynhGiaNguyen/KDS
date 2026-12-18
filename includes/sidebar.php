@@ -227,7 +227,8 @@ $userInitial = mb_substr(
     canRoleAccessPage($currentRole, 'users') ||
     canRoleAccessPage($currentRole, 'dishes') ||
     canRoleAccessPage($currentRole, 'tables') ||
-    canRoleAccessPage($currentRole, 'vouchers')
+    canRoleAccessPage($currentRole, 'vouchers') ||
+    canRoleAccessPage($currentRole, 'ratings')
   ): ?>
 
     <div class="side-label">QUẢN TRỊ HỆ THỐNG</div>
@@ -247,6 +248,20 @@ $userInitial = mb_substr(
 
         <span>Quản lý nhân viên</span>
         <span class="nav-badge role-badge-count">Admin</span>
+      </a>
+    <?php endif; ?>
+
+    <?php if (canRoleAccessPage($currentRole, 'ratings')): ?>
+      <a class="<?= active('ratings', $page) ?>"
+        href="index.php?page=ratings">
+
+        <svg width="18" height="18" viewBox="0 0 24 24"
+          fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+        </svg>
+
+        <span>Đánh giá nhân viên</span>
       </a>
     <?php endif; ?>
 

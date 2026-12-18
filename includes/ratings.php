@@ -274,3 +274,155 @@ function renderStars(int $rating): string
 {
     return str_repeat('★', $rating) . str_repeat('☆', RATING_MAX - $rating);
 }
+
+/**
+ * Báo cáo tổng hợp đánh giá nhân viên phục vụ cho Admin / Quản lý ca.
+ */
+function fetchServiceRatingsReport(
+    PDO $pdo,
+    string $startDate,
+    string $endDate,
+    int $staffFilter = 0,
+    int $starFilter = 0
+): array {
+    $start = $startDate . ' 00:00:00';
+    $end   = (new DateTimeImmutable($endDate, new DateTimeZone('Asia/Ho_Chi_Minh')))
+        ->modify('+1 day')
+        ->format('Y-m-d 00:00:00');
+
+    // 1. Danh sách nhân viên có thể lọc (tất cả staff active hoặc đã từng có rating)
+    $staffOptions = $pdo->query("
+        SELECT DISTINCT u.`id`, u.`fullname`, u.`employee_code`
+        FROM `users` u
+        LEFT JOIN `service_ratings` r ON r.`staff_id` = u.`id` AND r.`rating` IS NOT NULL
+        WHERE (u.`role` = 'staff' AND u.`status` = 'active') OR r.`id` IS NOT NULL
+        ORDER BY u.`fullname` ASC
+    ")->fetchAll(PDO::FETCH_ASSOC);
+
+    // 2. Tổng hợp theo nhân viên trong khoảng ngày
+    $staffWhere  = ['r.`rating` IS NOT NULL', 'r.`rated_at` >= ?', 'r.`rated_at` < ?'];
+    $staffParams = [$start, $end];
+    if ($staffFilter > 0) {
+        $staffWhere[]  = 'r.`staff_id` = ?';
+        $staffParams[] = $staffFilter;
+    }
+
+    $staffStmt = $pdo->prepare("
+        SELECT
+            COALESCE(r.`staff_id`, 0) AS `staff_id`,
+            u.`fullname` AS `staff_name`,
+            u.`employee_code` AS `employee_code`,
+            COUNT(*) AS `rating_count`,
+            ROUND(AVG(r.`rating`), 2) AS `avg_rating`,
+            SUM(CASE WHEN r.`rating` = 5 THEN 1 ELSE 0 END) AS `s5`,
+            SUM(CASE WHEN r.`rating` = 4 THEN 1 ELSE 0 END) AS `s4`,
+            SUM(CASE WHEN r.`rating` = 3 THEN 1 ELSE 0 END) AS `s3`,
+            SUM(CASE WHEN r.`rating` = 2 THEN 1 ELSE 0 END) AS `s2`,
+            SUM(CASE WHEN r.`rating` = 1 THEN 1 ELSE 0 END) AS `s1`,
+            SUM(CASE WHEN r.`comment` IS NOT NULL AND TRIM(r.`comment`) <> '' THEN 1 ELSE 0 END) AS `comment_count`
+        FROM `service_ratings` r
+        LEFT JOIN `users` u ON u.`id` = r.`staff_id`
+        WHERE " . implode(' AND ', $staffWhere) . "
+        GROUP BY COALESCE(r.`staff_id`, 0), u.`fullname`, u.`employee_code`
+        ORDER BY `avg_rating` DESC, `rating_count` DESC, u.`fullname` ASC
+    ");
+    $staffStmt->execute($staffParams);
+    $staffRaw = $staffStmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $starCounts   = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
+    $totalRatings = 0;
+    $weightedSum  = 0.0;
+    $commentCount = 0;
+    $staffRows    = [];
+
+    foreach ($staffRaw as $sr) {
+        $cnt = (int) $sr['rating_count'];
+        $s5  = (int) $sr['s5'];
+        $s4  = (int) $sr['s4'];
+        $s3  = (int) $sr['s3'];
+        $s2  = (int) $sr['s2'];
+        $s1  = (int) $sr['s1'];
+
+        $starCounts[5] += $s5;
+        $starCounts[4] += $s4;
+        $starCounts[3] += $s3;
+        $starCounts[2] += $s2;
+        $starCounts[1] += $s1;
+        $totalRatings  += $cnt;
+        $weightedSum   += ($s5 * 5) + ($s4 * 4) + ($s3 * 3) + ($s2 * 2) + ($s1 * 1);
+        $commentCount  += (int) $sr['comment_count'];
+
+        $rawName = trim((string) ($sr['staff_name'] ?? ''));
+        $rawCode = trim((string) ($sr['employee_code'] ?? ''));
+
+        $staffRows[] = [
+            'staff_id'      => (int) $sr['staff_id'],
+            'staff_name'    => $rawName !== '' ? $rawName : 'Chưa gán nhân viên',
+            'employee_code' => $rawCode !== '' ? $rawCode : '—',
+            'rating_count'  => $cnt,
+            'avg_rating'    => (float) $sr['avg_rating'],
+            's5'            => $s5,
+            's4'            => $s4,
+            's3'            => $s3,
+            's2'            => $s2,
+            's1'            => $s1,
+            'happy_rate'    => $cnt > 0 ? round((($s5 + $s4) / $cnt) * 100, 1) : 0.0,
+        ];
+    }
+
+    // 3. Chi tiết từng lượt đánh giá (lọc thêm theo số sao nếu chọn)
+    $rowWhere  = $staffWhere;
+    $rowParams = $staffParams;
+    if ($starFilter >= RATING_MIN && $starFilter <= RATING_MAX) {
+        $rowWhere[]  = 'r.`rating` = ?';
+        $rowParams[] = $starFilter;
+    }
+
+    $detailStmt = $pdo->prepare("
+        SELECT
+            r.`id`,
+            r.`invoice_id`,
+            r.`staff_id`,
+            r.`rating`,
+            r.`comment`,
+            r.`rated_at`,
+            v.`order_id`,
+            v.`table_code`,
+            u.`fullname` AS `staff_name`
+        FROM `service_ratings` r
+        JOIN `invoices` v ON v.`id` = r.`invoice_id`
+        LEFT JOIN `users` u ON u.`id` = r.`staff_id`
+        WHERE " . implode(' AND ', $rowWhere) . "
+        ORDER BY r.`rated_at` DESC, r.`id` DESC
+        LIMIT 200
+    ");
+    $detailStmt->execute($rowParams);
+
+    $rows = array_map(static fn(array $r): array => [
+        'id'           => (int) $r['id'],
+        'invoice_id'   => (int) $r['invoice_id'],
+        'invoice_code' => formatInvoiceCode((int) $r['order_id']),
+        'table_code'   => (string) $r['table_code'],
+        'staff_name'   => trim((string) ($r['staff_name'] ?? '')) !== '' ? (string) $r['staff_name'] : 'Chưa gán nhân viên',
+        'rating'       => (int) $r['rating'],
+        'comment'      => (string) ($r['comment'] ?? ''),
+        'rated_at'     => (string) $r['rated_at'],
+    ], $detailStmt->fetchAll(PDO::FETCH_ASSOC));
+
+    return [
+        'start_date'    => $startDate,
+        'end_date'      => $endDate,
+        'staff_options' => $staffOptions,
+        'summary'       => [
+            'total_ratings'   => $totalRatings,
+            'avg_rating'      => $totalRatings > 0 ? round($weightedSum / $totalRatings, 2) : 0.0,
+            'five_star_count' => $starCounts[5],
+            'five_star_rate'  => $totalRatings > 0 ? round(($starCounts[5] / $totalRatings) * 100, 1) : 0.0,
+            'low_star_count'  => $starCounts[1] + $starCounts[2],
+            'comment_count'   => $commentCount,
+            'star_counts'     => $starCounts,
+        ],
+        'staff_rows'    => $staffRows,
+        'rows'          => $rows,
+    ];
+}

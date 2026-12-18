@@ -362,7 +362,8 @@ function getRolePermissions(): array
             'payment',
             'profile',
             'vouchers',
-            'reservations'
+            'reservations',
+            'ratings'
         ],
 
         /*
@@ -386,6 +387,7 @@ function getRolePermissions(): array
             'reservation',
             'reservations',
             'payment',
+            'ratings',
             'profile'
         ],
 
@@ -487,7 +489,9 @@ if (!defined('PAGE_LABELS')) {
 
         'vouchers'     => 'Quản lý mã giảm giá',
 
-        'reservations' => 'Quản lý đặt bàn'
+        'reservations' => 'Quản lý đặt bàn',
+
+        'ratings'      => 'Đánh giá nhân viên'
     ]);
 }
 
@@ -511,7 +515,8 @@ function getProtectedPages(): array
         'bills',
         'profile',
         'vouchers',
-        'reservations'
+        'reservations',
+        'ratings'
     ];
 }
 

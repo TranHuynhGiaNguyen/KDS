@@ -18,18 +18,22 @@ $voucherCode  = $isPost ? strtoupper(trim((string) ($_POST['voucher_code'] ?? ''
 $method       = $isPost && isset(PAYMENT_METHODS[$_POST['pay'] ?? '']) ? $_POST['pay'] : 'cash';
 $cashReceived = $isPost ? (int) ($_POST['cash_received'] ?? 0) : 0;
 $waiterId     = $isPost ? (int) ($_POST['waiter_id'] ?? 0) : 0;
-$tipAmount    = $isPost ? max(0, (int) preg_replace('/\D+/', '', (string) ($_POST['tip_amount'] ?? '0'))) : 0;
-$vatRequested = $isPost && !empty($_POST['vat_requested']) && $_POST['vat_requested'] !== '0';
+$canInlineRate = currentRole() === 'staff';
+$tipAmount     = $isPost ? max(0, (int) preg_replace('/\D+/', '', (string) ($_POST['tip_amount'] ?? '0'))) : 0;
+$vatRequested  = $isPost && !empty($_POST['vat_requested']) && $_POST['vat_requested'] !== '0';
+$ratingScore   = ($canInlineRate && $isPost) ? (int) ($_POST['rating'] ?? 0) : 0;
+$ratingComment = ($canInlineRate && $isPost) ? trim((string) ($_POST['rating_comment'] ?? '')) : '';
 
-$error      = '';
-$warning    = '';
-$items      = [];
-$invoice    = null;
-$blockers   = [];
-$orderId    = null;
-$waiters    = [];
-$ratingsMap = [];
-$guestCount = 0;
+$error         = '';
+$warning       = '';
+$items         = [];
+$invoice       = null;
+$invoiceRating = null;
+$blockers      = [];
+$orderId       = null;
+$waiters       = [];
+$ratingsMap    = [];
+$guestCount    = 0;
 
 if (!function_exists('payInitials')) {
   function payInitials(string $name): string
@@ -61,8 +65,8 @@ try {
         $cashReceived,
         (int) $_SESSION['user_id'],
         $waiterId > 0 ? $waiterId : null,
-        null,
-        '',
+        ($canInlineRate && $ratingScore >= RATING_MIN && $ratingScore <= RATING_MAX) ? $ratingScore : null,
+        $canInlineRate ? $ratingComment : '',
         [],
         $tipAmount,
         $vatRequested
@@ -78,6 +82,8 @@ try {
     if ($invoice === null || $invoice['table'] !== $tableCode) {
       $invoice = null;
       $error   = 'Không tìm thấy hóa đơn.';
+    } else {
+      $invoiceRating = fetchInvoiceRating($pdo, $invoiceId);
     }
   }
 
@@ -155,7 +161,18 @@ $qrPayload             = $isPaid ? '' : buildInvoiceQrPayload($orderId, $tableCo
 $gatewayCfg            = getPaymentGatewayConfig();
 $autoConfirmConfigured = ($gatewayCfg['webhook_secret'] ?? '') !== '';
 if (!$isPaid && $orderId !== null && $payableTotal > 0) {
-  upsertPaymentIntent($pdo, $orderId, $tableCode, $payableTotal, $initialDiscount, $tipAmount, $vatRequested, $waiterId > 0 ? $waiterId : null);
+  upsertPaymentIntent(
+    $pdo,
+    $orderId,
+    $tableCode,
+    $payableTotal,
+    $initialDiscount,
+    $tipAmount,
+    $vatRequested,
+    $waiterId > 0 ? $waiterId : null,
+    ($canInlineRate && $ratingScore >= RATING_MIN && $ratingScore <= RATING_MAX) ? $ratingScore : null,
+    $canInlineRate ? $ratingComment : ''
+  );
 }
 
 if ($blockers !== [] && !$isPaid) {
@@ -246,6 +263,15 @@ $initialStep = $isPaid ? 3 : ($isPost && $error !== '' ? 2 : 1);
           <?php if ($method === 'cash'): ?>
             <div class="pk-sum-row"><span>Khách đưa</span><b><?= formatMoney($cashReceived) ?></b></div>
             <div class="pk-sum-row"><span>Tiền thừa trả khách</span><b><?= formatMoney($change) ?></b></div>
+          <?php endif; ?>
+          <?php if ($invoiceRating !== null && $invoiceRating['rating'] !== null): ?>
+            <div class="pk-sum-row pk-done-rating">
+              <span>Đánh giá phục vụ</span>
+              <b><span class="pk-star"><?= escapeHtml(renderStars((int) $invoiceRating['rating'])) ?></span> (<?= escapeHtml(RATING_LABELS[(int) $invoiceRating['rating']] ?? '') ?>)</b>
+            </div>
+            <?php if ($invoiceRating['comment'] !== ''): ?>
+              <div class="pk-done-rating-note">“<?= escapeHtml($invoiceRating['comment']) ?>”</div>
+            <?php endif; ?>
           <?php endif; ?>
         </div>
 
@@ -428,6 +454,25 @@ $initialStep = $isPaid ? 3 : ($isPost && $error !== '' ? 2 : 1);
                 </select>
               <?php endif; ?>
             </div>
+
+            <?php if ($canInlineRate): ?>
+              <div class="pk-inline-rating" data-pk-inline-rating>
+                <div class="pk-inline-rating-head">Đánh giá phục vụ</div>
+                <div class="pk-star-rating" role="radiogroup" aria-label="Đánh giá nhân viên phục vụ">
+                  <?php for ($star = RATING_MAX; $star >= RATING_MIN; $star--): ?>
+                    <input type="radio" id="pk-star-<?= $star ?>" name="rating" value="<?= $star ?>"
+                      data-rating-text="<?= escapeHtml(RATING_LABELS[$star]) ?>"
+                      <?= $ratingScore === $star ? 'checked' : '' ?>>
+                    <label for="pk-star-<?= $star ?>" title="<?= escapeHtml(RATING_LABELS[$star]) ?>">★</label>
+                  <?php endfor; ?>
+                </div>
+                <p class="pk-rating-hint" data-pk-rating-label>
+                  <?= ($ratingScore >= RATING_MIN && $ratingScore <= RATING_MAX) ? escapeHtml(RATING_LABELS[$ratingScore]) : 'Chạm vào ngôi sao để đánh giá (không bắt buộc)' ?>
+                </p>
+                <textarea class="pk-rating-comment" id="pk-rating-comment" name="rating_comment" rows="2" maxlength="255"
+                  placeholder="Nhận xét phục vụ (không bắt buộc)..."><?= escapeHtml($ratingComment) ?></textarea>
+              </div>
+            <?php endif; ?>
 
             <div class="pk-tip-presets" role="group" aria-label="Chọn nhanh tiền tip">
               <button type="button" class="pk-tip-btn<?= $tipAmount === 30000 ? ' is-selected' : '' ?>" data-tip-preset="30000">+ 30.000 đ</button>

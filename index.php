@@ -36,7 +36,8 @@ $allowedPages = [
     'payment',
     'profile',
     'vouchers',
-    'reservations'
+    'reservations',
+    'ratings'
 ];
 
 $pageTitles = [
@@ -57,7 +58,8 @@ $pageTitles = [
     'payment'      => 'Thanh toán đơn hàng — NTKRestaurant',
     'profile'      => 'Hồ sơ cá nhân — NTKRestaurant',
     'vouchers'     => 'Quản lý Mã giảm giá — NTKRestaurant',
-    'reservations' => 'Quản lý đặt bàn — NTKRestaurant'
+    'reservations' => 'Quản lý đặt bàn — NTKRestaurant',
+    'ratings'      => 'Đánh giá nhân viên — NTKRestaurant'
 
 ];
 
@@ -286,7 +288,8 @@ $isDashboard = in_array(
         'tables',
         'profile',
         'vouchers',
-        'reservations'
+        'reservations',
+        'ratings'
     ],
     true
 );
@@ -314,6 +317,7 @@ $dashboardPages = [
     'tables'       => 'tables.php',
     'vouchers'     => 'vouchers.php',
     'reservations' => 'reservations.php',
+    'ratings'      => 'ratings.php',
     'profile'      => 'profile.php'
 ];
 
@@ -383,8 +387,8 @@ if ($pageFile !== '' && !is_file($pageFile)) {
         rel="stylesheet"
         href="<?= htmlspecialchars(assetUrl('assets/css/mobile-nav.css'), ENT_QUOTES, 'UTF-8') ?>">
 
-    <!-- ADMIN -->
-    <?php if ($page === 'admin'): ?>
+    <!-- ADMIN & ĐÁNH GIÁ -->
+    <?php if (in_array($page, ['admin', 'ratings'], true)): ?>
 
         <link
             rel="stylesheet"

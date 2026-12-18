@@ -57,13 +57,27 @@ try {
     respondJson(422, ['error' => $e->getMessage()]);
 }
 
-$tipAmount    = max(0, (int) ($_POST['tip_amount'] ?? 0));
-$vatRequested = !empty($_POST['vat_requested']) && $_POST['vat_requested'] !== '0';
-$waiterId     = max(0, (int) ($_POST['waiter_id'] ?? 0));
-$payableTotal = (int) $bill['total'] + $tipAmount;
+$tipAmount     = max(0, (int) ($_POST['tip_amount'] ?? 0));
+$vatRequested  = !empty($_POST['vat_requested']) && $_POST['vat_requested'] !== '0';
+$waiterId      = max(0, (int) ($_POST['waiter_id'] ?? 0));
+$ratingRaw     = currentRole() === 'staff' ? (int) ($_POST['rating'] ?? 0) : 0;
+$ratingVal     = ($ratingRaw >= RATING_MIN && $ratingRaw <= RATING_MAX) ? $ratingRaw : null;
+$ratingComment = (currentRole() === 'staff' && $ratingVal !== null) ? trim((string) ($_POST['rating_comment'] ?? '')) : '';
+$payableTotal  = (int) $bill['total'] + $tipAmount;
 
 if ($orderId !== null && $payableTotal > 0) {
-    upsertPaymentIntent($pdo, (int) $orderId, $tableCode, $payableTotal, $discount, $tipAmount, $vatRequested, $waiterId > 0 ? $waiterId : null);
+    upsertPaymentIntent(
+        $pdo,
+        (int) $orderId,
+        $tableCode,
+        $payableTotal,
+        $discount,
+        $tipAmount,
+        $vatRequested,
+        $waiterId > 0 ? $waiterId : null,
+        $ratingVal,
+        $ratingComment
+    );
 }
 
 respondJson(200, [

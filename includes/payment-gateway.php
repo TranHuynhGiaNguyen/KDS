@@ -30,6 +30,8 @@ function ensurePaymentIntentsSchema(PDO $pdo): void
             `tip_amount` INT NOT NULL DEFAULT 0,
             `vat_requested` TINYINT(1) NOT NULL DEFAULT 0,
             `waiter_id` INT DEFAULT NULL,
+            `rating` TINYINT DEFAULT NULL,
+            `rating_comment` VARCHAR(255) DEFAULT NULL,
             `status` ENUM('pending', 'paid', 'expired') NOT NULL DEFAULT 'pending',
             `provider` VARCHAR(40) DEFAULT NULL,
             `gateway_tx_id` VARCHAR(120) DEFAULT NULL,
@@ -54,12 +56,14 @@ function ensurePaymentIntentsSchema(PDO $pdo): void
     $addCol($pdo, 'tip_amount', 'INT NOT NULL DEFAULT 0');
     $addCol($pdo, 'vat_requested', 'TINYINT(1) NOT NULL DEFAULT 0');
     $addCol($pdo, 'waiter_id', 'INT DEFAULT NULL');
+    $addCol($pdo, 'rating', 'TINYINT DEFAULT NULL');
+    $addCol($pdo, 'rating_comment', 'VARCHAR(255) DEFAULT NULL');
 
     $ready = true;
 }
 
 /**
- * Lưu hoặc cập nhật số tiền kỳ vọng + ưu đãi + tip + yêu cầu xuất VAT cho đơn đang chờ chuyển khoản QR.
+ * Lưu hoặc cập nhật số tiền kỳ vọng + ưu đãi + tip + yêu cầu xuất VAT + đánh giá cho đơn đang chờ chuyển khoản QR.
  */
 function upsertPaymentIntent(
     PDO $pdo,
@@ -69,7 +73,9 @@ function upsertPaymentIntent(
     array $discount = [],
     int $tipAmount = 0,
     bool $vatRequested = false,
-    ?int $waiterId = null
+    ?int $waiterId = null,
+    ?int $rating = null,
+    string $ratingComment = ''
 ): ?array {
     if ($orderId <= 0 || $expectedAmount <= 0) {
         return null;
@@ -88,12 +94,15 @@ function upsertPaymentIntent(
     $tipVal        = max(0, $tipAmount);
     $vatFlag       = $vatRequested ? 1 : 0;
     $waiterVal     = ($waiterId !== null && $waiterId > 0) ? $waiterId : null;
+    $ratingVal     = ($rating !== null && $rating >= RATING_MIN && $rating <= RATING_MAX) ? $rating : null;
+    $commentClean  = mb_substr(trim($ratingComment), 0, 255);
+    $commentVal    = ($ratingVal !== null && $commentClean !== '') ? $commentClean : null;
 
     $stmt = $pdo->prepare("
         INSERT INTO `payment_intents` (
             `order_id`, `table_code`, `transfer_code`, `expected_amount`,
-            `discount_type`, `discount_value`, `voucher_code`, `tip_amount`, `vat_requested`, `waiter_id`, `status`
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+            `discount_type`, `discount_value`, `voucher_code`, `tip_amount`, `vat_requested`, `waiter_id`, `rating`, `rating_comment`, `status`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
         ON DUPLICATE KEY UPDATE
             `table_code`      = IF(`status` = 'paid', `table_code`, VALUES(`table_code`)),
             `transfer_code`   = IF(`status` = 'paid', `transfer_code`, VALUES(`transfer_code`)),
@@ -103,7 +112,9 @@ function upsertPaymentIntent(
             `voucher_code`    = IF(`status` = 'paid', `voucher_code`, VALUES(`voucher_code`)),
             `tip_amount`      = IF(`status` = 'paid', `tip_amount`, VALUES(`tip_amount`)),
             `vat_requested`   = IF(`status` = 'paid', `vat_requested`, VALUES(`vat_requested`)),
-            `waiter_id`       = IF(`status` = 'paid', `waiter_id`, VALUES(`waiter_id`))
+            `waiter_id`       = IF(`status` = 'paid', `waiter_id`, VALUES(`waiter_id`)),
+            `rating`          = IF(`status` = 'paid', `rating`, VALUES(`rating`)),
+            `rating_comment`  = IF(`status` = 'paid', `rating_comment`, VALUES(`rating_comment`))
     ");
     $stmt->execute([
         $orderId,
@@ -116,6 +127,8 @@ function upsertPaymentIntent(
         $tipVal,
         $vatFlag,
         $waiterVal,
+        $ratingVal,
+        $commentVal,
     ]);
 
     $fetch = $pdo->prepare("SELECT * FROM `payment_intents` WHERE `order_id` = ? LIMIT 1");
@@ -448,6 +461,10 @@ function processPaymentWebhookEvent(PDO $pdo, array $event): array
         $waiterId = null;
     }
 
+    $intentRatingRaw = isset($intent['rating']) ? (int) $intent['rating'] : 0;
+    $intentRating    = ($intentRatingRaw >= RATING_MIN && $intentRatingRaw <= RATING_MAX) ? $intentRatingRaw : null;
+    $intentComment   = $intentRating !== null ? (string) ($intent['rating_comment'] ?? '') : '';
+
     $invoiceId = checkoutTable(
         $pdo,
         $tableCode,
@@ -456,8 +473,8 @@ function processPaymentWebhookEvent(PDO $pdo, array $event): array
         0,
         null,
         $waiterId,
-        null,
-        '',
+        $intentRating,
+        $intentComment,
         [
             'webhook_verified' => true,
             'provider'         => $provider,
