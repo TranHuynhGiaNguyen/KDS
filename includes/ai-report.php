@@ -141,7 +141,7 @@ function buildCompactAdminReportSummary(PDO $pdo, string $mode, array $filters):
         $topDishes[] = [
             'name'        => $name,
             'qty'         => (int) ($d['qty'] ?? ($d['total_qty'] ?? 0)),
-            'revenue_vnd' => (int) ($d['revenue'] ?? ($d['total_revenue'] ?? 0)),
+            'revenue_vnd' => (int) ($d['total_amount'] ?? ($d['revenue'] ?? ($d['total_revenue'] ?? 0))),
         ];
     }
 
