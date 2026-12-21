@@ -874,7 +874,7 @@
     border-bottom: 1px solid var(--line, #e4e7ed);
     height: 60px;
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
 }
 
 .pos-tool-btn {
@@ -2510,4 +2510,86 @@
     .qr-print-dialog .no-print {
         display: none !important;
     }
+}
+
+
+/* Thanh mở bàn nhanh & kích hoạt QR gọi món trên POS nhân viên */
+.pos-table-subpill.is-qr-on {
+    background: #dcfce7;
+    color: #15803d;
+}
+
+.pos-open-qr-bar {
+    margin: 10px 12px 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: #f0fdf4;
+    border: 1px solid #86efac;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.pos-open-qr-bar[hidden] {
+    display: none !important;
+}
+
+.pos-open-qr-info b {
+    display: block;
+    font-size: 13px;
+    font-weight: 800;
+    color: #166534;
+}
+
+.pos-open-qr-info small {
+    display: block;
+    margin-top: 2px;
+    font-size: 11.5px;
+    color: #15803d;
+    line-height: 1.4;
+}
+
+.pos-open-qr-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.pos-open-qr-btn {
+    flex: 1;
+    height: 38px;
+    border: 0;
+    border-radius: 9px;
+    background: #16a34a;
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 0.15s ease;
+}
+
+.pos-open-qr-btn:hover {
+    background: #15803d;
+}
+
+.pos-open-qr-btn:disabled {
+    opacity: 0.65;
+    cursor: wait;
+}
+
+.pos-open-qr-link {
+    height: 38px;
+    padding: 0 12px;
+    border: 1px solid #86efac;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #166534;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.pos-open-qr-link:hover {
+    background: #dcfce7;
 }

@@ -271,6 +271,41 @@ $thisMonthStart = date('Y-m-01');
   </div>
 </section>
 
+<!-- TRỢ LÝ AI PHÂN TÍCH DOANH THU, BẾP & TỒN KHO (CHỈ GỌI KHI BẤM, CACHE 0 TOKEN) -->
+<section class="ai-report-panel"
+  data-ai-report-panel
+  data-api-url="api/ai-report.php"
+  data-csrf-token="<?= htmlspecialchars((string) ($_SESSION['csrf_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+  data-mode="<?= htmlspecialchars($viewMode, ENT_QUOTES, 'UTF-8') ?>"
+  data-date="<?= htmlspecialchars($selectedDate, ENT_QUOTES, 'UTF-8') ?>"
+  data-month="<?= htmlspecialchars($selectedMonth, ENT_QUOTES, 'UTF-8') ?>"
+  data-start-date="<?= htmlspecialchars($startDate, ENT_QUOTES, 'UTF-8') ?>"
+  data-end-date="<?= htmlspecialchars($endDate, ENT_QUOTES, 'UTF-8') ?>">
+  <div class="ai-report-head">
+    <div class="ai-report-title-wrap">
+      <span class="ai-report-badge">AI</span>
+      <div>
+        <h2>Trợ lý AI phân tích doanh thu &amp; kho</h2>
+        <p>Tóm tắt số liệu tổng hợp (không gửi thông tin cá nhân). Kết quả tổng quan được lưu cache để xem lại tốn 0 token.</p>
+      </div>
+    </div>
+    <div class="ai-report-head-actions">
+      <button type="button" class="btn btn-small btn-outline" data-ai-report-refresh hidden>Phân tích lại</button>
+      <button type="button" class="btn btn-small btn-primary" data-ai-report-run>Phân tích bằng AI</button>
+    </div>
+  </div>
+
+  <form class="ai-report-form" data-ai-report-form>
+    <input type="text" class="ai-report-input" data-ai-report-input maxlength="250"
+      placeholder="Hoặc hỏi nhanh về kỳ đang lọc (vd: món nào bán chạy, mặt hàng nào cần nhập thêm)..." autocomplete="off">
+    <button type="submit" class="btn btn-small btn-outline">Hỏi AI</button>
+  </form>
+
+  <div class="ai-report-status" data-ai-report-status hidden></div>
+  <div class="ai-report-output" data-ai-report-output hidden></div>
+  <div class="ai-report-meta" data-ai-report-meta hidden></div>
+</section>
+
 
 <?php if ($viewMode === 'kitchen'): ?>
   <!-- ==========================================================

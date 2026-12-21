@@ -274,6 +274,17 @@ try {
 
         $pdo->beginTransaction();
         try {
+            // Kiểm tra lại trạng thái bàn ngay trong transaction để chặn race condition khi manager vừa đóng bàn
+            if (!isTableOpenForQr($pdo, $tableCode)) {
+                $pdo->rollBack();
+                respondJson(410, [
+                    'success'       => false,
+                    'session_ended' => true,
+                    'close_reason'  => 'closed',
+                    'message'       => QR_TABLE_CLOSED_MESSAGE,
+                ]);
+            }
+
             // Đánh dấu phiên QR đang mở (kèm session_token duy nhất nếu chưa có)
             $tokToSave = $sessionToken !== '' ? $sessionToken : bin2hex(random_bytes(16));
             $pdo->prepare("

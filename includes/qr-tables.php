@@ -9,11 +9,14 @@
 require_once __DIR__ . '/../config/database.php';
 
 if (!defined('QR_TABLE_CLOSED_MESSAGE')) {
-    define('QR_TABLE_CLOSED_MESSAGE', 'Bàn đã đóng vui lòng gọi nhân viên để được hỗ trợ');
+    define('QR_TABLE_CLOSED_MESSAGE', 'Bàn đã đóng vui lòng liên hệ nhân viên để được hỗ trợ');
 }
 
 /**
- * Kiểm tra bàn hiện có đang mở phục vụ hay không (có gán bàn active hoặc có đơn orders open).
+ * Kiểm tra bàn hiện có đang mở phục vụ hay không:
+ * - Có lượt gán bàn đang active (`table_assignments.status = 'active'`), HOẶC
+ * - Có đơn mở (`orders.status = 'open'`) CÒN ít nhất 1 món chưa hủy (`order_items.status <> 'cancelled'`).
+ * Nhờ vậy các dòng `orders` rỗng / đã hủy hết món không bao giờ làm bàn đã đóng bị hiểu nhầm là còn mở.
  */
 function isTableOpenForQr(PDO $pdo, string $tableCode): bool
 {
@@ -38,11 +41,13 @@ function isTableOpenForQr(PDO $pdo, string $tableCode): bool
         }
 
         $hasOrdersTable = $pdo->query("SHOW TABLES LIKE 'orders'")->fetchColumn() !== false;
-        if ($hasOrdersTable) {
+        $hasItemsTable  = $pdo->query("SHOW TABLES LIKE 'order_items'")->fetchColumn() !== false;
+        if ($hasOrdersTable && $hasItemsTable) {
             $stmtOrder = $pdo->prepare("
                 SELECT 1
-                FROM `orders`
-                WHERE `table_code` = :code AND `status` = 'open'
+                FROM `orders` o
+                JOIN `order_items` oi ON oi.`order_id` = o.`id` AND oi.`status` <> 'cancelled'
+                WHERE o.`table_code` = :code AND o.`status` = 'open'
                 LIMIT 1
             ");
             $stmtOrder->execute([':code' => $code]);

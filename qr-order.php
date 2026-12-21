@@ -6,6 +6,9 @@
  * - Gửi món trực tiếp xuống Bếp KDS & đồng bộ giỏ/trạng thái thời gian thực qua MySQL (`api/qr-order.php`)
  */
 
+header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+header('Pragma: no-cache');
+
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/tables.php';
 require_once __DIR__ . '/includes/qr-tables.php';

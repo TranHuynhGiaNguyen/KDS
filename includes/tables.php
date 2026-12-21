@@ -1017,6 +1017,10 @@ function assignTable(PDO $pdo, array $data): array
 function releaseEmptyTableAssignment(PDO $pdo, string $tableCode): array
 {
     ensureTableAssignmentsSchema($pdo);
+    require_once __DIR__ . '/table-menu.php';
+    ensureTableMenuLocksSchema($pdo);
+    ensureQrTableSessionsSchema($pdo);
+
     $code = strtoupper(trim($tableCode));
     if ($code === '') {
         return ['success' => false, 'message' => 'Mã bàn không hợp lệ!'];
@@ -1027,15 +1031,59 @@ function releaseEmptyTableAssignment(PDO $pdo, string $tableCode): array
         return ['success' => false, 'message' => 'Bàn ' . $code . ' đang có món chưa thanh toán, không thể trả bàn trống!'];
     }
 
-    closeTableAssignmentInTx($pdo, $code);
-    require_once __DIR__ . '/table-menu.php';
-    closeTableMenuLockInTx($pdo, $code);
-    closeQrTableSessionInTx($pdo, $code, 'released');
-    return [
-        'success'    => true,
-        'message'    => 'Đã trả bàn ' . $code . ' về trạng thái trống!',
-        'table_code' => $code,
-    ];
+    $ownTx = !$pdo->inTransaction();
+    try {
+        if ($ownTx) {
+            $pdo->beginTransaction();
+        }
+
+        // Xóa các đơn open rỗng (0 món chưa hủy và chưa lập hóa đơn) để bàn đóng sạch hoàn toàn, không để lọt QR Order
+        $stmtEmpty = $pdo->prepare("
+            SELECT o.`id`
+            FROM `orders` o
+            LEFT JOIN `order_items` oi ON oi.`order_id` = o.`id` AND oi.`status` <> 'cancelled'
+            LEFT JOIN `invoices` inv ON inv.`order_id` = o.`id`
+            WHERE o.`table_code` = :code
+              AND o.`status` = 'open'
+              AND inv.`id` IS NULL
+            GROUP BY o.`id`
+            HAVING COUNT(oi.`id`) = 0
+        ");
+        $stmtEmpty->execute([':code' => $code]);
+        $emptyOrderIds = array_map('intval', $stmtEmpty->fetchAll(PDO::FETCH_COLUMN));
+
+        if ($emptyOrderIds !== []) {
+            $hasIntents = $pdo->query("SHOW TABLES LIKE 'payment_intents'")->fetchColumn() !== false;
+            $delIntent = $hasIntents ? $pdo->prepare("DELETE FROM `payment_intents` WHERE `order_id` = ? AND `status` = 'pending'") : null;
+            $delOrder  = $pdo->prepare("DELETE FROM `orders` WHERE `id` = ? AND `status` = 'open'");
+            foreach ($emptyOrderIds as $eid) {
+                if ($delIntent) {
+                    $delIntent->execute([$eid]);
+                }
+                $delOrder->execute([$eid]);
+            }
+        }
+
+        closeTableAssignmentInTx($pdo, $code);
+        closeTableMenuLockInTx($pdo, $code);
+        closeQrTableSessionInTx($pdo, $code, 'released');
+
+        if ($ownTx) {
+            $pdo->commit();
+        }
+
+        return [
+            'success'    => true,
+            'message'    => 'Đã trả bàn ' . $code . ' về trạng thái trống!',
+            'table_code' => $code,
+        ];
+    } catch (Throwable $e) {
+        if ($ownTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        error_log('releaseEmptyTableAssignment error: ' . $e->getMessage());
+        return ['success' => false, 'message' => 'Lỗi hệ thống khi đóng bàn trống, vui lòng thử lại!'];
+    }
 }
 
 /**

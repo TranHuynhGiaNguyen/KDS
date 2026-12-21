@@ -26,8 +26,8 @@
 
         <div class="pos-table-title-wrap">
           <h1 class="pos-table-title">Bàn <?= htmlspecialchars($currentTable) ?></h1>
-          <span class="pos-table-subpill" data-pos-guest-pill>
-            <?= $isMaintenance ? 'Bảo trì' : ($cur['guests'] > 0 ? ($cur['guests'] . ' khách') : ($hasOrderItems ? 'Đang phục vụ' : 'Bàn trống')) ?>
+          <span class="pos-table-subpill<?= (!$isMaintenance && $cur['has_guests']) ? ' is-qr-on' : '' ?>" data-pos-guest-pill>
+            <?= $isMaintenance ? 'Bảo trì' : ($cur['guests'] > 0 ? ($cur['guests'] . ' khách · QR bật') : ($hasOrderItems ? 'Đang phục vụ · QR bật' : 'Bàn trống · QR tắt')) ?>
           </span>
         </div>
 
@@ -95,6 +95,29 @@
       </div>
 
       <!-- KHU VỰC GIỎ MÓN ĐANG CHỌN (TRƯỚC KHI GỬI ORDER) -->
+      <div class="pos-open-qr-bar" data-pos-open-table-bar<?= ($isMaintenance || $cur['has_guests']) ? ' hidden' : '' ?>>
+        <div class="pos-open-qr-info">
+          <b>Bàn chưa mở — QR gọi món đang tắt</b>
+          <small>Bấm mở bàn để kích hoạt khách quét QR tại Bàn <?= htmlspecialchars($currentTable) ?>.</small>
+        </div>
+        <div class="pos-open-qr-actions">
+          <button type="button"
+                  class="pos-open-qr-btn"
+                  data-quick-open-table="<?= htmlspecialchars($currentTable) ?>"
+                  data-staff-id="<?= (int) ($_SESSION['user_id'] ?? 0) ?>">
+            Mở bàn &amp; Bật QR
+          </button>
+          <button type="button"
+                  class="pos-open-qr-link"
+                  data-open-assign-table="<?= htmlspecialchars($currentTable) ?>"
+                  data-assign-update="0"
+                  data-guest-count="2"
+                  data-staff-id="<?= (int) ($_SESSION['user_id'] ?? 0) ?>">
+            Chọn số khách
+          </button>
+        </div>
+      </div>
+
       <div class="pos-draft-stage" data-pos-draft-stage>
         <div class="pos-draft-list" data-pos-draft-list></div>
 

@@ -396,6 +396,14 @@ if ($pageFile !== '' && !is_file($pageFile)) {
 
     <?php endif; ?>
 
+    <?php if ($page === 'admin'): ?>
+
+        <script
+            defer
+            src="<?= htmlspecialchars(assetUrl('assets/js/ai-report.js'), ENT_QUOTES, 'UTF-8') ?>"></script>
+
+    <?php endif; ?>
+
     <!-- SƠ ĐỒ BÀN -->
     <?php if (in_array($page, ['staff', 'tables'], true)): ?>
 

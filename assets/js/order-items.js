@@ -103,6 +103,45 @@
         }
     };
 
+    // Nút mở bàn nhanh & kích hoạt quét QR (giữ nguyên giỏ nháp)
+    posShell.addEventListener('click', async (event) => {
+        const openBtn = event.target.closest('[data-quick-open-table]');
+        if (!openBtn || openBtn.disabled) return;
+        const code = openBtn.dataset.quickOpenTable || tableCode;
+        const staffId = Number(openBtn.dataset.staffId || 0);
+        if (!code) return;
+
+        openBtn.disabled = true;
+        const oldText = openBtn.textContent;
+        openBtn.textContent = 'Đang mở bàn...';
+        try {
+            const res = await fetch('api/table-action.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'assign',
+                    table_code: code,
+                    guest_count: 2,
+                    staff_id: staffId,
+                    allow_update: false,
+                }),
+            });
+            const data = await res.json().catch(() => null);
+            if (res.ok && data && data.success) {
+                await refreshList();
+                showMessage(`Đã mở Bàn ${code} và kích hoạt QR gọi món!`);
+            } else {
+                showMessage((data && data.message) || 'Không thể mở bàn lúc này.');
+                openBtn.disabled = false;
+                openBtn.textContent = oldText;
+            }
+        } catch (err) {
+            showMessage('Lỗi kết nối máy chủ, vui lòng thử lại.');
+            openBtn.disabled = false;
+            openBtn.textContent = oldText;
+        }
+    });
+
     // ==========================================================
     // ĐỒNG BỘ DỮ LIỆU ĐÃ ĐẶT TỪ SERVER (KHÔNG MẤT GIỎ NHÁP)
     // ==========================================================
@@ -128,6 +167,7 @@
                 '[data-pos-committed-banner]',
                 '[data-pos-guest-pill]',
                 '[data-pos-more-menu]',
+                '[data-pos-open-table-bar]',
             ];
 
             selectorsToSync.forEach((sel) => {
@@ -143,6 +183,9 @@
                 }
                 if (curEl.innerHTML !== freshEl.innerHTML) {
                     curEl.innerHTML = freshEl.innerHTML;
+                }
+                if (sel === '[data-pos-guest-pill]') {
+                    curEl.className = freshEl.className;
                 }
             });
 
