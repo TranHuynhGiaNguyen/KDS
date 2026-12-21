@@ -128,7 +128,6 @@
                 '[data-pos-committed-banner]',
                 '[data-pos-guest-pill]',
                 '[data-pos-more-menu]',
-                '[data-pos-menu-lock-bar]',
             ];
 
             selectorsToSync.forEach((sel) => {
@@ -141,9 +140,6 @@
                         if (freshEl.hasAttribute('hidden')) curEl.setAttribute('hidden', '');
                         else curEl.removeAttribute('hidden');
                     }
-                }
-                if (sel === '[data-pos-menu-lock-bar]') {
-                    curEl.className = freshEl.className;
                 }
                 if (curEl.innerHTML !== freshEl.innerHTML) {
                     curEl.innerHTML = freshEl.innerHTML;

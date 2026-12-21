@@ -93,7 +93,7 @@ $aiQuickCategories = function_exists('getAllCategories') ? getAllCategories(true
         <line x1="12" y1="19" x2="12" y2="22"></line>
       </svg>
     </button>
-    <input type="text" id="ai-chat-input" placeholder="Gõ câu hỏi hoặc bấm Mic để nói..." autocomplete="off">
+    <input type="text" id="ai-chat-input" maxlength="300" placeholder="Gõ câu hỏi hoặc bấm Mic để nói..." autocomplete="off">
     <button type="submit" class="btn-chat-send" id="btn-chat-send" title="Gửi tin nhắn">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <line x1="22" y1="2" x2="11" y2="13"></line>

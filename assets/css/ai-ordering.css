@@ -730,29 +730,39 @@
   background: rgba(255, 255, 255, 0.25);
 }
 
+.ai-chat-window,
+.ai-chat-window * {
+  box-sizing: border-box;
+}
+
 .ai-chat-body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  overflow-x: hidden;
+  padding: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   background: #f8fafc;
 }
 
 .ai-msg {
   display: flex;
-  gap: 10px;
-  max-width: 90%;
+  gap: 8px;
+  max-width: 96%;
+  min-width: 0;
 }
 
 .ai-msg.bot {
   align-self: flex-start;
+  width: 100%;
+  max-width: 100%;
 }
 
 .ai-msg.user {
   align-self: flex-end;
   flex-direction: row-reverse;
+  max-width: 88%;
 }
 
 .ai-msg-avatar {
@@ -770,14 +780,23 @@
 }
 
 .ai-msg-content {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
   background: #ffffff;
   border: 1px solid #e2e8f0;
   border-radius: 16px 16px 16px 4px;
-  padding: 10px 14px;
+  padding: 10px 12px;
   font-size: 13px;
   color: #1e293b;
   line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-word;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+}
+
+.ai-msg.bot .ai-msg-content {
+  flex: 1 1 auto;
 }
 
 .ai-msg.user .ai-msg-content {
@@ -790,6 +809,9 @@
 
 .ai-msg-content p {
   margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .ai-quick-tags {
@@ -818,6 +840,9 @@
 
 .ai-chat-dishes-wrap {
   margin-top: 10px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -825,9 +850,14 @@
 
 .ai-chat-dish-card {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
@@ -844,20 +874,25 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex: 1 1 140px;
   min-width: 0;
 }
 
 .ai-chat-dish-img {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 36px;
+  aspect-ratio: 4 / 3;
   border-radius: 8px;
   object-fit: cover;
+  object-position: center;
   flex-shrink: 0;
 }
 
 .ai-chat-dish-text {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
 }
 
@@ -865,9 +900,13 @@
   font-size: 13px;
   font-weight: 700;
   color: #0f172a;
-  white-space: nowrap;
+  line-height: 1.3;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .ai-chat-dish-price {
@@ -887,6 +926,7 @@
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
+  margin-left: auto;
   transition: all 0.2s;
 }
 
@@ -1025,8 +1065,11 @@
     left: 0;
     bottom: 0;
     width: 100%;
+    max-width: 100vw;
     height: 85vh;
+    height: 85dvh;
     max-height: 85vh;
+    max-height: 85dvh;
     border-radius: 24px 24px 0 0;
   }
 }

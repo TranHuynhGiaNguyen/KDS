@@ -61,6 +61,11 @@ $tableCode = $currentTable
     ? (string) $currentTable['code']
     : ($requestedTableCode !== '' ? $requestedTableCode : 'B01');
 $qrToken = (string) ($qrRecord['qr_token'] ?? ($requestedQrToken !== '' ? $requestedQrToken : generateFixedTableQrToken($tableCode)));
+$isTableClosed = false;
+if ($qrError === '' && $pdo instanceof PDO && !isTableOpenForQr($pdo, $tableCode)) {
+    $isTableClosed = true;
+    $qrError       = QR_TABLE_CLOSED_MESSAGE;
+}
 $qrSession = ($qrError === '' && $pdo instanceof PDO) ? getOrOpenQrTableSession($pdo, $tableCode) : null;
 $sessionToken = (string) ($qrSession['session_token'] ?? '');
 
@@ -199,10 +204,12 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
 <?php if ($qrError !== ''): ?>
   <main class="qr-select-screen">
     <div class="qr-empty-cart" style="background:#fff;border-radius:16px;padding:42px 20px;margin-top:20px;border:1px solid #fecaca;">
-      <div style="font-size:42px;margin-bottom:12px;">⚠️</div>
-      <h2 style="margin:0 0 8px;font-size:18px;color:#b91c1c;">Không thể mở bàn gọi món</h2>
+      <div style="font-size:42px;margin-bottom:12px;"><?= $isTableClosed ? '🔒' : '⚠️' ?></div>
+      <h2 style="margin:0 0 8px;font-size:18px;color:#b91c1c;"><?= $isTableClosed ? 'Bàn đã đóng' : 'Không thể mở bàn gọi món' ?></h2>
       <p style="margin:0 0 18px;color:#4b5563;font-size:14px;"><?= htmlspecialchars($qrError) ?></p>
-      <p style="margin:0;color:#6b7280;font-size:12px;">Vui lòng quét lại mã QR đặt tại bàn hoặc liên hệ nhân viên phục vụ.</p>
+      <?php if (!$isTableClosed): ?>
+        <p style="margin:0;color:#6b7280;font-size:12px;">Vui lòng quét lại mã QR đặt tại bàn hoặc liên hệ nhân viên phục vụ.</p>
+      <?php endif; ?>
     </div>
   </main>
 <?php else: ?>
@@ -252,8 +259,6 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
 
   <!-- MÀN HÌNH 2: THỰC ĐƠN GỌI MÓN (Món buffet | Món tính tiền) -->
   <section id="screen-menu-order" style="display: none;">
-    <div class="qr-lock-banner" id="qr-lock-banner" style="display:none;"></div>
-
     <div class="qr-primary-tabs">
       <button type="button" class="qr-tab-btn active" data-menu-tab="buffet">Món buffet</button>
       <button type="button" class="qr-tab-btn" data-menu-tab="alacarte">Món tính tiền</button>
@@ -327,7 +332,7 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
     </div>
     <div class="qr-modal-body" style="padding:16px;">
       <div style="display:flex;gap:12px;align-items:center;margin-bottom:14px;">
-        <img id="qr-dish-modal-img" src="assets/images/dish-placeholder.svg" alt="" style="width:76px;height:76px;border-radius:12px;object-fit:cover;background:#f3f4f6;">
+        <img id="qr-dish-modal-img" src="assets/images/dish-placeholder.svg" alt="" style="width:96px;height:72px;aspect-ratio:4/3;flex-shrink:0;border-radius:12px;object-fit:cover;object-position:center;background:#f3f4f6;">
         <div style="flex:1;min-width:0;">
           <div id="qr-dish-modal-name" style="font-size:16px;font-weight:800;color:#111827;"></div>
           <div id="qr-dish-modal-price" style="font-size:14px;font-weight:700;color:#d92d20;margin-top:4px;"></div>
@@ -387,10 +392,6 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
         </div>
       </div>
 
-      <div class="qr-lock-warn-note">
-        🔒 <b>Lưu ý:</b> Sau khi bấm xác nhận, menu bàn <b><?= htmlspecialchars($tableCode) ?></b> sẽ được <b>khóa cố định cho đến khi thanh toán xong</b>. Nếu cần đổi vé/đổi gói khác, vui lòng liên hệ Quản lý ca hoặc Quản trị viên.
-      </div>
-
       <button type="button" class="qr-btn-solid" id="btn-confirm-lock-menu" style="width:100%;background:#d92d20;">
         Xác nhận &amp; Khóa menu
       </button>
@@ -403,9 +404,9 @@ $initialGuests   = (int) ($initialAssign['guest_count'] ?? 0);
 <div id="qr-session-ended-overlay" style="display:none;position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,0.92);backdrop-filter:blur(6px);padding:24px;align-items:center;justify-content:center;">
   <div style="max-width:420px;width:100%;background:#fff;border-radius:20px;padding:28px 24px;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,0.35);">
     <div style="width:60px;height:60px;margin:0 auto 14px;border-radius:50%;background:#fef2f2;color:#dc2626;display:flex;align-items:center;justify-content:center;font-size:28px;">🔒</div>
-    <h2 style="margin:0 0 10px;font-size:20px;color:#0f172a;" id="qr-ended-title">Phiên gọi món đã kết thúc</h2>
+    <h2 style="margin:0 0 10px;font-size:20px;color:#0f172a;" id="qr-ended-title">Bàn đã đóng</h2>
     <p style="margin:0 0 16px;font-size:14.5px;line-height:1.55;color:#475569;" id="qr-ended-message">
-      Bàn đã được chuyển hoặc kết thúc phiên phục vụ. Vui lòng quét lại mã QR mới tại bàn của bạn để tiếp tục gọi món.
+      <?= htmlspecialchars(QR_TABLE_CLOSED_MESSAGE) ?>
     </p>
     <div style="padding:12px;border-radius:12px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:13px;font-weight:600;">
       Trang gọi món này đã bị khóa — mọi thao tác cũ không còn hiệu lực.
@@ -421,6 +422,7 @@ const QR_DATA = {
   hasError: <?= json_encode($qrError !== '') ?>,
   apiUrl: 'api/qr-order.php',
   tableCode: <?= json_encode($tableCode, JSON_UNESCAPED_UNICODE) ?>,
+  tableClosedMessage: <?= json_encode(QR_TABLE_CLOSED_MESSAGE, JSON_UNESCAPED_UNICODE) ?>,
   qrToken: <?= json_encode($qrToken, JSON_UNESCAPED_UNICODE) ?>,
   sessionToken: <?= json_encode($sessionToken, JSON_UNESCAPED_UNICODE) ?>,
   maxQty: <?= defined('ORDER_ADD_MAX_QTY') ? (int) ORDER_ADD_MAX_QTY : 20 ?>,
@@ -457,11 +459,13 @@ const QR_DATA = {
     const overlay = document.getElementById('qr-session-ended-overlay');
     const titleEl = document.getElementById('qr-ended-title');
     const msgEl = document.getElementById('qr-ended-message');
-    if (titleEl && payload?.moved_to_table) {
-      titleEl.textContent = `Đã chuyển sang Bàn ${payload.moved_to_table}`;
+    if (titleEl) {
+      titleEl.textContent = payload?.moved_to_table
+        ? `Đã chuyển sang Bàn ${payload.moved_to_table}`
+        : 'Bàn đã đóng';
     }
-    if (msgEl && payload?.message) {
-      msgEl.textContent = payload.message;
+    if (msgEl) {
+      msgEl.textContent = payload?.message || QR_DATA.tableClosedMessage;
     }
     if (overlay) {
       overlay.style.display = 'flex';
@@ -734,7 +738,6 @@ const QR_DATA = {
     }
     persistCart();
     updateCartBadge();
-    showToast('Đã thêm "' + dish.name + '" vào giỏ');
   }
 
   function renderDishGridCards(dishes, isBuffetMode, interactive) {
@@ -764,19 +767,8 @@ const QR_DATA = {
 
   function renderLockBanner() {
     if (!lockBannerEl) return;
-    if (!menuLock) {
-      lockBannerEl.style.display = 'none';
-      lockBannerEl.innerHTML = '';
-      return;
-    }
-    const label = menuLock.label || (menuLock.menu_type === 'alacarte' ? 'MENU GỌI MÓN' : (menuLock.package_name || 'Buffet'));
-    lockBannerEl.style.display = 'flex';
-    lockBannerEl.innerHTML = `
-      <div>
-        <span>🔒 Bàn ${escHtml(QR_DATA.tableCode)} đã khóa: ${escHtml(label)}</span>
-        <small>Không thể đổi menu tại bàn · Chỉ Quản lý ca hoặc Admin được quyền đổi vé.</small>
-      </div>
-    `;
+    lockBannerEl.style.display = 'none';
+    lockBannerEl.innerHTML = '';
   }
 
   function applyLockedMenuState(lock, enterMenuScreen) {
@@ -952,9 +944,9 @@ const QR_DATA = {
           ticket_qty: pendingLockChoice.type === 'buffet' ? lockTicketQty : 0
         })
       });
-      const data = await res.json();
-      if (data && data.session_ended) {
-        terminateQrSessionUi(data);
+      const data = await res.json().catch(() => null);
+      if ((data && data.session_ended) || res.status === 410) {
+        terminateQrSessionUi(data || { message: QR_DATA.tableClosedMessage });
         return;
       }
 
@@ -1197,8 +1189,8 @@ const QR_DATA = {
       });
       const res = await fetch(QR_DATA.apiUrl + '?' + qs.toString(), { cache: 'no-store' });
       const data = await res.json().catch(() => null);
-      if (data && data.session_ended) {
-        terminateQrSessionUi(data);
+      if ((data && data.session_ended) || res.status === 410) {
+        terminateQrSessionUi(data || { message: QR_DATA.tableClosedMessage });
         return;
       }
       if (!res.ok) return;
@@ -1310,9 +1302,9 @@ const QR_DATA = {
           }))
         })
       });
-      const data = await res.json();
-      if (data && data.session_ended) {
-        terminateQrSessionUi(data);
+      const data = await res.json().catch(() => null);
+      if ((data && data.session_ended) || res.status === 410) {
+        terminateQrSessionUi(data || { message: QR_DATA.tableClosedMessage });
         return;
       }
       if (!res.ok || !data.success) {
@@ -1400,9 +1392,9 @@ const QR_DATA = {
           session_token: QR_DATA.sessionToken || ''
         })
       });
-      const data = await res.json();
-      if (data && data.session_ended) {
-        terminateQrSessionUi(data);
+      const data = await res.json().catch(() => null);
+      if ((data && data.session_ended) || res.status === 410) {
+        terminateQrSessionUi(data || { message: QR_DATA.tableClosedMessage });
         return;
       }
       showToast(data.message || ('Đã báo nhân viên hỗ trợ Bàn ' + QR_DATA.tableCode));
@@ -1584,6 +1576,7 @@ const QR_DATA = {
       switchMainScreen('pack');
       renderLockBanner();
       updateCartBadge();
+      refreshServerState();
       return;
     }
     if (e.target.id === 'btn-empty-add-more') {

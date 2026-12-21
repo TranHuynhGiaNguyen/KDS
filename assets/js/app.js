@@ -706,6 +706,10 @@ function initAiChatForm() {
       e.preventDefault();
       const text = input.value.trim();
       if (!text) return;
+      if (aiChatBusy || Date.now() < aiChatCooldownUntil) {
+        sendAiChatMessage(text);
+        return;
+      }
       input.value = '';
       sendAiChatMessage(text);
     });
@@ -779,16 +783,72 @@ function stopVoiceRecognition() {
   if (voiceBar) voiceBar.style.display = 'none';
 }
 
+let aiChatBusy = false;
+let aiChatCooldownUntil = 0;
+let aiChatCooldownTimer = null;
+
+function syncAiChatSendState() {
+  const sendBtn = document.querySelector('#btn-chat-send');
+  if (!sendBtn) return;
+  const remaining = Math.ceil((aiChatCooldownUntil - Date.now()) / 1000);
+  if (aiChatBusy) {
+    sendBtn.disabled = true;
+    sendBtn.style.opacity = '0.55';
+    return;
+  }
+  if (remaining > 0) {
+    sendBtn.disabled = true;
+    sendBtn.style.opacity = '0.55';
+    sendBtn.title = `Vui lòng chờ ${remaining} giây`;
+    return;
+  }
+  sendBtn.disabled = false;
+  sendBtn.style.opacity = '';
+  sendBtn.title = 'Gửi tin nhắn';
+}
+
+function startAiChatCooldown(seconds) {
+  const sec = Math.max(0, Number(seconds || 0));
+  if (sec <= 0) return;
+  aiChatCooldownUntil = Math.max(aiChatCooldownUntil, Date.now() + sec * 1000);
+  syncAiChatSendState();
+  if (aiChatCooldownTimer) clearInterval(aiChatCooldownTimer);
+  aiChatCooldownTimer = setInterval(() => {
+    if (Date.now() >= aiChatCooldownUntil) {
+      clearInterval(aiChatCooldownTimer);
+      aiChatCooldownTimer = null;
+      aiChatCooldownUntil = 0;
+    }
+    syncAiChatSendState();
+  }, 500);
+}
+
 async function sendAiChatMessage(text) {
   const chatBody = document.querySelector('#ai-chat-body');
   if (!chatBody) return;
+
+  const cleanText = String(text || '').trim();
+  if (!cleanText) return;
+  if (cleanText.length > 300) {
+    showBotError(chatBody, '', 'Câu hỏi tối đa 300 ký tự. Bạn vui lòng viết ngắn gọn hơn nhé.');
+    return;
+  }
+  if (aiChatBusy) return;
+  const waitSec = Math.ceil((aiChatCooldownUntil - Date.now()) / 1000);
+  if (waitSec > 0) {
+    if (typeof notify === 'function') notify(`Vui lòng chờ ${waitSec} giây trước khi gửi câu tiếp theo.`);
+    return;
+  }
+
+  aiChatBusy = true;
+  syncAiChatSendState();
 
   // 1. Thêm tin nhắn của khách vào khung chat
   const userMsgEl = document.createElement('div');
   userMsgEl.className = 'ai-msg user';
   userMsgEl.innerHTML = `
     <div class="ai-msg-content">
-      <p>${escapeHtml(text)}</p>
+      <p>${escapeHtml(cleanText)}</p>
     </div>
   `;
   chatBody.appendChild(userMsgEl);
@@ -809,6 +869,7 @@ async function sendAiChatMessage(text) {
   chatBody.appendChild(typingEl);
   chatBody.scrollTop = chatBody.scrollHeight;
 
+  let nextCooldownSec = 5;
   try {
     const activeCart = typeof window.getAiCartSummary === 'function'
       ? window.getAiCartSummary()
@@ -816,14 +877,18 @@ async function sendAiChatMessage(text) {
     const res = await fetch('api/ai-chat.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ message: text, cart: activeCart })
+      body: JSON.stringify({ message: cleanText, cart: activeCart })
     });
 
     const data = await res.json().catch(() => null);
     const currentTyping = document.getElementById(typingId);
     if (currentTyping) currentTyping.remove();
 
-    if (res.ok && data && data.success && data.reply) {
+    if (res.status === 429) {
+      nextCooldownSec = Math.max(5, Math.min(60, Number(data?.retry_after || 5)));
+      const errMsg = (data && data.message) ? data.message : `Bạn thao tác hơi nhanh. Vui lòng chờ ${nextCooldownSec} giây.`;
+      showBotError(chatBody, typingId, errMsg);
+    } else if (res.ok && data && data.success && data.reply) {
       const botMsgEl = document.createElement('div');
       botMsgEl.className = 'ai-msg bot';
 
@@ -863,6 +928,9 @@ async function sendAiChatMessage(text) {
     }
   } catch (err) {
     showBotError(chatBody, typingId, 'Không thể kết nối đến máy chủ AI, vui lòng kiểm tra lại mạng hoặc thử lại sau!');
+  } finally {
+    aiChatBusy = false;
+    startAiChatCooldown(nextCooldownSec);
   }
 
   chatBody.scrollTop = chatBody.scrollHeight;

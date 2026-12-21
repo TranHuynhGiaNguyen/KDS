@@ -381,8 +381,8 @@ body.standalone-home {
 }
 .home-dish-card { background: #fff; transition: .3s ease; }
 .home-dish-card:hover { transform: translateY(-8px); box-shadow: 0 22px 50px rgba(33,47,38,.12); }
-.home-dish-image { height: 238px; position: relative; overflow: hidden; }
-.home-dish-image img { width: 100%; height: 100%; object-fit: cover; transition: .45s ease; }
+.home-dish-image { width: 100%; aspect-ratio: 4 / 3; height: auto; position: relative; overflow: hidden; }
+.home-dish-image img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; transition: .45s ease; }
 .home-dish-card:hover .home-dish-image img { transform: scale(1.045); }
 .home-dish-image > span {
   position: absolute;

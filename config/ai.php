@@ -12,6 +12,19 @@ return [
     'gemini' => [
         'api_key' => getenv('GEMINI_API_KEY') ?: ($localKey ?: 'YOUR_GEMINI_API_KEY_HERE'),
         'model' => 'gemini-3.5-flash-lite',
+        // Thứ tự luân phiên model khi model chính chạm 429/503/timeout (tất cả đều đã kiểm thử HTTP 200 + JSON hợp lệ)
+        'models' => [
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite-preview',
+            'gemini-3-flash-preview',
+        ],
+        // Cấu hình riêng cho từng model (tắt thinking trên gemini-3-flash-preview để không tốn token & trả nhanh hơn)
+        'model_options' => [
+            'gemini-3-flash-preview' => [
+                'thinkingConfig' => ['thinkingBudget' => 0],
+            ],
+        ],
+        'timeout_per_model' => 9,
         'endpoint' => 'https://generativelanguage.googleapis.com/v1beta/models',
         'temperature' => 0.35,
     ],

@@ -4,7 +4,13 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
+require_once __DIR__ . '/../includes/session-bootstrap.php';
 require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../includes/ai-rate-limit.php';
+
+smartdineSessionStart();
+$aiSessionId = session_id();
+session_write_close();
 
 $aiConfig = is_file(__DIR__ . '/../config/ai.php')
     ? require __DIR__ . '/../config/ai.php'
@@ -37,7 +43,16 @@ if ($message === '') {
     exit;
 }
 
-// 1. Kiểm tra kết nối DB và lấy toàn bộ món ăn đang hiển thị trên Web
+if (mb_strlen($message, 'UTF-8') > AI_CHAT_MAX_MESSAGE_CHARS) {
+    http_response_code(422);
+    echo json_encode([
+        'success' => false,
+        'message' => 'Câu hỏi tối đa ' . AI_CHAT_MAX_MESSAGE_CHARS . ' ký tự. Bạn vui lòng viết ngắn gọn hơn nhé.',
+    ], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// 1. Kiểm tra kết nối DB và kiểm tra chống spam trước khi gọi Gemini
 $pdo = getDbConnection();
 if (!$pdo) {
     http_response_code(500);
@@ -46,6 +61,28 @@ if (!$pdo) {
         'message' => 'Lỗi hệ thống: Không thể kết nối cơ sở dữ liệu thực đơn.',
     ], JSON_UNESCAPED_UNICODE);
     exit;
+}
+
+try {
+    $clientIp = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $rateRes  = consumeAiChatRateLimit($pdo, $aiSessionId, $clientIp);
+    if (empty($rateRes['allowed'])) {
+        $retryAfter = max(1, (int) ($rateRes['retry_after'] ?? AI_CHAT_COOLDOWN_SECONDS));
+        header('Retry-After: ' . $retryAfter);
+        http_response_code(429);
+        echo json_encode([
+            'success'     => false,
+            'rate_limit'  => true,
+            'retry_after' => $retryAfter,
+            'message'     => (string) $rateRes['message'],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+    if (random_int(1, 50) === 1) {
+        cleanupAiChatRateLimits($pdo);
+    }
+} catch (Throwable $e) {
+    error_log('ai-chat rate limit error: ' . $e->getMessage());
 }
 
 $dishes = getAllDishes('', 'visible', '');
@@ -87,6 +124,19 @@ foreach ($dishes as $d) {
 $geminiConfig = is_array($aiConfig['gemini'] ?? null) ? $aiConfig['gemini'] : [];
 $geminiKey = trim((string) ($geminiConfig['api_key'] ?? $aiConfig['gemini_api_key'] ?? ''));
 $geminiModel = trim((string) ($geminiConfig['model'] ?? $aiConfig['gemini_model'] ?? 'gemini-3.5-flash-lite'));
+$geminiModelsRaw = is_array($geminiConfig['models'] ?? null) ? $geminiConfig['models'] : [$geminiModel];
+$geminiModels = [];
+foreach ($geminiModelsRaw as $mName) {
+    $cleanM = trim((string) $mName);
+    if ($cleanM !== '' && !in_array($cleanM, $geminiModels, true)) {
+        $geminiModels[] = $cleanM;
+    }
+}
+if ($geminiModels === []) {
+    $geminiModels[] = $geminiModel;
+}
+$modelOptions = is_array($geminiConfig['model_options'] ?? null) ? $geminiConfig['model_options'] : [];
+$timeoutPerModel = max(5, min(20, (int) ($geminiConfig['timeout_per_model'] ?? 9)));
 $geminiEndpoint = rtrim((string) ($geminiConfig['endpoint'] ?? 'https://generativelanguage.googleapis.com/v1beta/models'), '/');
 $temperature = (float) ($geminiConfig['temperature'] ?? $aiConfig['temperature'] ?? 0.35);
 
@@ -109,11 +159,11 @@ if (!function_exists('curl_init')) {
 }
 
 $cartSummary = [];
-foreach ($cart as $cItem) {
+foreach (array_slice($cart, 0, 30) as $cItem) {
     if (is_array($cItem) && !empty($cItem['name'])) {
         $cartSummary[] = [
-            'name' => (string) $cItem['name'],
-            'qty'  => (int) ($cItem['qty'] ?? 1),
+            'name' => mb_substr((string) $cItem['name'], 0, 80, 'UTF-8'),
+            'qty'  => max(1, (int) ($cItem['qty'] ?? 1)),
         ];
     }
 }
@@ -130,22 +180,7 @@ $systemInstruction = "Bạn là Trợ lý AI tư vấn thực đơn trực tuy�
     . "4. Chỉ đưa vào recommended_dish_ids các id của món có status là \"Đang mở bán\". Không đưa id món \"Tạm hết\" vào recommended_dish_ids.\n"
     . "5. Trả về ĐÚNG 1 JSON object hợp lệ (không kèm markdown): {\"reply\": \"câu trả lời\", \"recommended_dish_ids\": [id1, id2]}\n";
 
-$promptPayload = [
-    'contents' => [
-        [
-            'role' => 'user',
-            'parts' => [
-                ['text' => $systemInstruction . "\nCâu hỏi của khách hàng: " . $message],
-            ],
-        ],
-    ],
-    'generationConfig' => [
-        'temperature'      => $temperature,
-        'responseMimeType' => 'application/json',
-    ],
-];
-
-$url = "{$geminiEndpoint}/{$geminiModel}:generateContent?key=" . urlencode($geminiKey);
+$promptText = $systemInstruction . "\nCâu hỏi của khách hàng: " . $message;
 
 // Bật kiểm tra SSL chuẩn khi server có CA bundle; chỉ fallback khi dev local thiếu chứng chỉ CA
 $caCandidates = array_filter([
@@ -163,57 +198,159 @@ foreach ($caCandidates as $candidate) {
 }
 $verifySsl = ($caFile !== '');
 
-$ch = curl_init($url);
-$curlOpts = [
-    CURLOPT_POST           => true,
-    CURLOPT_POSTFIELDS     => json_encode($promptPayload, JSON_UNESCAPED_UNICODE),
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_TIMEOUT        => 15,
-    CURLOPT_SSL_VERIFYPEER => $verifySsl,
-    CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
-    CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
-];
-if ($caFile !== '') {
-    $curlOpts[CURLOPT_CAINFO] = $caFile;
+$cooldownMap = [];
+try {
+    $cooldownMap = getAiModelCooldownMap($pdo);
+} catch (Throwable $e) {
+    error_log('ai-chat cooldown load error: ' . $e->getMessage());
 }
-curl_setopt_array($ch, $curlOpts);
 
-$response = curl_exec($ch);
-$httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-$curlErr = curl_error($ch);
-curl_close($ch);
-
-if ($curlErr !== '' || $response === false || $httpCode !== 200) {
-    $apiErrMsg = '';
-    if (is_string($response) && $response !== '') {
-        $errJson = json_decode($response, true);
-        $apiErrMsg = (string) ($errJson['error']['message'] ?? '');
+$modelsToTry = [];
+$minCooldown = 0;
+foreach ($geminiModels as $mName) {
+    if (isset($cooldownMap[$mName])) {
+        $rem = (int) $cooldownMap[$mName];
+        $minCooldown = ($minCooldown === 0) ? $rem : min($minCooldown, $rem);
+        continue;
     }
+    $modelsToTry[] = $mName;
+}
 
-    error_log(sprintf('ai-chat error: HTTP=%d curlErr=%s apiErr=%s', $httpCode, $curlErr, $apiErrMsg));
-
-    http_response_code(502);
+if ($modelsToTry === []) {
+    $retryAfter = max(15, min(300, $minCooldown ?: 30));
+    header('Retry-After: ' . $retryAfter);
+    http_response_code(429);
     echo json_encode([
-        'success' => false,
-        'message' => 'Chatbot AI hiện không hoạt động (' . ($curlErr !== '' ? 'lỗi kết nối mạng' : 'lỗi phản hồi từ Gemini HTTP ' . $httpCode) . '). Vui lòng thử lại sau.',
-        'error'   => $apiErrMsg !== '' ? $apiErrMsg : $curlErr,
+        'success'     => false,
+        'rate_limit'  => true,
+        'retry_after' => $retryAfter,
+        'message'     => 'Tất cả model AI đang tạm chạm giới hạn lượt gọi. Vui lòng thử lại sau khoảng ' . $retryAfter . ' giây.',
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
 
-$resData = json_decode($response, true);
-$aiText = trim((string) ($resData['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+$parsedAi       = null;
+$usedModel      = '';
+$lastHttpCode   = 0;
+$lastErrMsg     = '';
+$lastCurlErr    = '';
+$sawRateLimit   = false;
+$primaryModel   = $geminiModels[0];
 
-// Loại bỏ markdown code fence nếu Gemini trả về ```json ... ```
-$cleanJsonText = preg_replace('/^```(?:json)?\s*|\s*```$/iu', '', $aiText);
-$parsedAi = json_decode((string) $cleanJsonText, true);
+foreach ($modelsToTry as $candidateModel) {
+    $genConfig = [
+        'temperature'      => $temperature,
+        'maxOutputTokens'  => AI_CHAT_MAX_OUTPUT_TOKENS,
+        'responseMimeType' => 'application/json',
+    ];
+    if (isset($modelOptions[$candidateModel]) && is_array($modelOptions[$candidateModel])) {
+        $genConfig = array_merge($genConfig, $modelOptions[$candidateModel]);
+    }
 
-if (!is_array($parsedAi) || empty(trim((string) ($parsedAi['reply'] ?? '')))) {
-    error_log('ai-chat invalid AI JSON response: ' . $aiText);
+    $promptPayload = [
+        'contents' => [
+            [
+                'role' => 'user',
+                'parts' => [
+                    ['text' => $promptText],
+                ],
+            ],
+        ],
+        'generationConfig' => $genConfig,
+    ];
+
+    $url = "{$geminiEndpoint}/" . rawurlencode($candidateModel) . ":generateContent?key=" . urlencode($geminiKey);
+    $ch = curl_init($url);
+    $curlOpts = [
+        CURLOPT_POST           => true,
+        CURLOPT_POSTFIELDS     => json_encode($promptPayload, JSON_UNESCAPED_UNICODE),
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT        => $timeoutPerModel,
+        CURLOPT_SSL_VERIFYPEER => $verifySsl,
+        CURLOPT_SSL_VERIFYHOST => $verifySsl ? 2 : 0,
+        CURLOPT_HTTPHEADER     => ['Content-Type: application/json'],
+    ];
+    if ($caFile !== '') {
+        $curlOpts[CURLOPT_CAINFO] = $caFile;
+    }
+    curl_setopt_array($ch, $curlOpts);
+
+    $response = curl_exec($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr  = curl_error($ch);
+    curl_close($ch);
+
+    $lastHttpCode = $httpCode;
+    $lastCurlErr  = $curlErr;
+
+    if ($curlErr !== '' || $response === false || $httpCode !== 200) {
+        $apiErrMsg = '';
+        $cooldownSec = 30;
+        if (is_string($response) && $response !== '') {
+            $errJson = json_decode($response, true);
+            $apiErrMsg = (string) ($errJson['error']['message'] ?? '');
+            if ($httpCode === 429) {
+                $sawRateLimit = true;
+                $cooldownSec = stripos($apiErrMsg, 'PerDay') !== false ? 300 : 60;
+                foreach ((array) ($errJson['error']['details'] ?? []) as $detail) {
+                    if (isset($detail['retryDelay']) && preg_match('/^(\d+(?:\.\d+)?)s$/', (string) $detail['retryDelay'], $dm)) {
+                        $cooldownSec = max(30, min(600, (int) ceil((float) $dm[1])));
+                        break;
+                    }
+                }
+            } elseif ($httpCode === 404) {
+                $cooldownSec = 600;
+            }
+        }
+        $lastErrMsg = $apiErrMsg !== '' ? $apiErrMsg : $curlErr;
+        error_log(sprintf('ai-chat model=%s error: HTTP=%d curlErr=%s apiErr=%s', $candidateModel, $httpCode, $curlErr, $apiErrMsg));
+
+        // Lỗi key/cấu hình request -> dừng ngay, không retry sang model khác
+        if (in_array($httpCode, [400, 401, 403], true)) {
+            break;
+        }
+
+        try {
+            markAiModelCooldown($pdo, $candidateModel, $cooldownSec, $httpCode, $lastErrMsg);
+        } catch (Throwable $e) {
+            error_log('ai-chat mark cooldown error: ' . $e->getMessage());
+        }
+        continue;
+    }
+
+    $resData = json_decode($response, true);
+    $aiText = trim((string) ($resData['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+    $cleanJsonText = preg_replace('/^```(?:json)?\s*|\s*```$/iu', '', $aiText);
+    $candidateParsed = json_decode((string) $cleanJsonText, true);
+
+    if (is_array($candidateParsed) && trim((string) ($candidateParsed['reply'] ?? '')) !== '') {
+        $parsedAi  = $candidateParsed;
+        $usedModel = $candidateModel;
+        break;
+    }
+
+    $lastErrMsg = 'invalid JSON from ' . $candidateModel;
+    error_log('ai-chat invalid AI JSON response model=' . $candidateModel . ': ' . $aiText);
+}
+
+if (!is_array($parsedAi)) {
+    if ($sawRateLimit || $lastHttpCode === 429) {
+        header('Retry-After: 30');
+        http_response_code(429);
+        echo json_encode([
+            'success'     => false,
+            'rate_limit'  => true,
+            'retry_after' => 30,
+            'message'     => 'Tất cả model AI đang tạm chạm giới hạn lượt gọi. Vui lòng thử lại sau ít phút.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     http_response_code(502);
     echo json_encode([
         'success' => false,
-        'message' => 'Chatbot AI trả về dữ liệu không hợp lệ. Vui lòng thử lại sau.',
+        'message' => 'Chatbot AI hiện không hoạt động (' . ($lastCurlErr !== '' ? 'lỗi kết nối mạng' : 'lỗi phản hồi từ Gemini HTTP ' . $lastHttpCode) . '). Vui lòng thử lại sau.',
+        'error'   => $lastErrMsg,
     ], JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -231,8 +368,9 @@ foreach ((array) ($parsedAi['recommended_dish_ids'] ?? []) as $rawId) {
 }
 
 echo json_encode([
-    'success' => true,
-    'reply'   => $reply,
-    'dishes'  => array_slice($recommendedDishes, 0, 5),
-    'source'  => 'gemini (' . $geminiModel . ')',
+    'success'       => true,
+    'reply'         => $reply,
+    'dishes'        => array_slice($recommendedDishes, 0, 5),
+    'source'        => 'gemini (' . $usedModel . ')',
+    'fallback_used' => ($usedModel !== $primaryModel),
 ], JSON_UNESCAPED_UNICODE);

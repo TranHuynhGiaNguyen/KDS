@@ -227,6 +227,14 @@ try {
     }
 
     if ($action === 'select_menu') {
+        if (!isTableOpenForQr($pdo, $tableCode)) {
+            respondJson(410, [
+                'success'       => false,
+                'session_ended' => true,
+                'close_reason'  => 'closed',
+                'message'       => QR_TABLE_CLOSED_MESSAGE,
+            ]);
+        }
         $menuType  = trim((string) ($payload['menu_type'] ?? ''));
         $packageId = (int) ($payload['buffet_package_id'] ?? $payload['package_id'] ?? 0);
         $rawQty    = (int) ($payload['ticket_qty'] ?? 0);
@@ -244,6 +252,14 @@ try {
     }
 
     if ($action === 'submit') {
+        if (!isTableOpenForQr($pdo, $tableCode)) {
+            respondJson(410, [
+                'success'       => false,
+                'session_ended' => true,
+                'close_reason'  => 'closed',
+                'message'       => QR_TABLE_CLOSED_MESSAGE,
+            ]);
+        }
         $items = $payload['items'] ?? [];
         if (!is_array($items) || $items === []) {
             respondJson(422, ['success' => false, 'message' => 'Giỏ đồ ăn đang trống, vui lòng chọn ít nhất 1 món.']);

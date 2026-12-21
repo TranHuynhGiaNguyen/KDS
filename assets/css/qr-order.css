@@ -20,13 +20,26 @@ body.qr-order-body {
 }
 
 .qr-app-shell {
+  width: 100%;
   max-width: 480px;
   min-height: 100vh;
   margin: 0 auto;
   background: var(--qr-bg);
   position: relative;
+  overflow-x: clip;
   box-shadow: 0 12px 36px rgba(15, 23, 42, .08);
   padding-bottom: 24px;
+}
+
+@media (max-width: 480px) {
+  body.qr-order-body {
+    background: var(--qr-bg);
+  }
+
+  .qr-app-shell {
+    max-width: 100%;
+    box-shadow: none;
+  }
 }
 
 /* TOPBAR (Ảnh 2 & 4) */
@@ -171,8 +184,10 @@ body.qr-order-body {
 
 .qr-pack-cover {
   width: 100%;
-  height: 190px;
+  aspect-ratio: 4 / 3;
+  height: auto;
   object-fit: cover;
+  object-position: center;
   display: block;
   background: #e5e7eb;
 }
@@ -375,6 +390,23 @@ body.qr-order-body {
   gap: 10px;
 }
 
+/* Khi danh mục có số món lẻ (1, 3, 5...), thẻ cuối tự trải full chiều ngang để không bị trống bên phải */
+.qr-dish-grid > .qr-dish-card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.qr-dish-grid > .qr-dish-card:last-child:nth-child(odd) .qr-dish-info {
+  padding: 12px 14px;
+}
+
+.qr-dish-grid > .qr-dish-card:last-child:nth-child(odd) .qr-dish-name {
+  font-size: 15px;
+}
+
+.qr-dish-grid > .qr-dish-card:last-child:nth-child(odd) .qr-dish-meta {
+  font-size: 14px;
+}
+
 .qr-dish-card {
   background: var(--qr-surface);
   border-radius: 12px;
@@ -391,14 +423,19 @@ body.qr-order-body {
 
 .qr-dish-img-wrap {
   position: relative;
+  width: 100%;
   aspect-ratio: 4 / 3;
+  overflow: hidden;
   background: #f3f4f6;
 }
 
 .qr-dish-img-wrap img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  object-position: center;
   display: block;
 }
 
@@ -638,10 +675,13 @@ body.qr-order-body {
 }
 
 .qr-cart-row img {
-  width: 56px;
-  height: 56px;
+  width: 72px;
+  height: 54px;
+  aspect-ratio: 4 / 3;
+  flex-shrink: 0;
   border-radius: 9px;
   object-fit: cover;
+  object-position: center;
 }
 
 .qr-qty-control {

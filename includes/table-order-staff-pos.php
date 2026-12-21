@@ -71,19 +71,6 @@
         </div>
       <?php endif; ?>
 
-      <div class="pos-menu-lock-bar<?= $tableMenuLock ? ' is-locked' : '' ?>" data-pos-menu-lock-bar>
-        <div>
-          <?php if ($tableMenuLock): ?>
-            <b>🔒 Đã khóa: <?= escapeHtml(formatTableMenuLockLabel($tableMenuLock)) ?></b>
-            <small>Chỉ Quản lý ca / Admin được quyền đổi vé</small>
-          <?php else: ?>
-            <b>🔓 Bàn chưa khóa menu</b>
-            <small>Thêm Vé Buffet bên phải hoặc khách quét QR để khóa</small>
-          <?php endif; ?>
-        </div>
-        <span class="pos-lock-role-tag" title="Chỉ Quản lý ca hoặc Admin mới có quyền đổi vé">Khóa vé</span>
-      </div>
-
       <!-- THANH HÀNH ĐỘNG: KIỂM ĐỒ | RA MÓN | IN QRCODE | GỬI ORDER -->
       <div class="pos-action-strip">
         <button type="button" class="pos-icon-action" data-pos-open-kiemdo title="Kiểm đồ & món đã gọi của bàn">

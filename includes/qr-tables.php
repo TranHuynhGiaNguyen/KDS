@@ -8,6 +8,55 @@
 
 require_once __DIR__ . '/../config/database.php';
 
+if (!defined('QR_TABLE_CLOSED_MESSAGE')) {
+    define('QR_TABLE_CLOSED_MESSAGE', 'Bàn đã đóng vui lòng gọi nhân viên để được hỗ trợ');
+}
+
+/**
+ * Kiểm tra bàn hiện có đang mở phục vụ hay không (có gán bàn active hoặc có đơn orders open).
+ */
+function isTableOpenForQr(PDO $pdo, string $tableCode): bool
+{
+    $code = strtoupper(trim($tableCode));
+    if ($code === '') {
+        return false;
+    }
+
+    try {
+        $hasAssignTable = $pdo->query("SHOW TABLES LIKE 'table_assignments'")->fetchColumn() !== false;
+        if ($hasAssignTable) {
+            $stmtAssign = $pdo->prepare("
+                SELECT 1
+                FROM `table_assignments`
+                WHERE `table_code` = :code AND `status` = 'active'
+                LIMIT 1
+            ");
+            $stmtAssign->execute([':code' => $code]);
+            if ($stmtAssign->fetchColumn() !== false) {
+                return true;
+            }
+        }
+
+        $hasOrdersTable = $pdo->query("SHOW TABLES LIKE 'orders'")->fetchColumn() !== false;
+        if ($hasOrdersTable) {
+            $stmtOrder = $pdo->prepare("
+                SELECT 1
+                FROM `orders`
+                WHERE `table_code` = :code AND `status` = 'open'
+                LIMIT 1
+            ");
+            $stmtOrder->execute([':code' => $code]);
+            if ($stmtOrder->fetchColumn() !== false) {
+                return true;
+            }
+        }
+    } catch (Throwable $e) {
+        error_log('isTableOpenForQr: ' . $e->getMessage());
+    }
+
+    return false;
+}
+
 /**
  * Sinh token QR 32 ký tự hex cố định từ mã bàn.
  */
@@ -512,9 +561,20 @@ function closeQrTableSessionInTx(PDO $pdo, string $tableCode, string $reason = '
  */
 function validateClientQrSession(PDO $pdo, string $tableCode, string $sessionToken, bool $isMutation = false): array
 {
-    $code  = strtoupper(trim($tableCode));
-    $token = trim($sessionToken);
+    $code        = strtoupper(trim($tableCode));
+    $token       = trim($sessionToken);
+    $tableIsOpen = isTableOpenForQr($pdo, $code);
+
     if ($token === '') {
+        if (!$tableIsOpen) {
+            return [
+                'valid'          => false,
+                'session_ended'  => true,
+                'close_reason'   => 'closed',
+                'moved_to_table' => '',
+                'message'        => QR_TABLE_CLOSED_MESSAGE,
+            ];
+        }
         return ['valid' => true];
     }
 
@@ -536,7 +596,7 @@ function validateClientQrSession(PDO $pdo, string $tableCode, string $sessionTok
             'session_ended'  => true,
             'close_reason'   => 'invalid',
             'moved_to_table' => '',
-            'message'        => 'Phiên QR bàn ' . $code . ' không còn hiệu lực. Vui lòng quét lại mã QR mới tại bàn!',
+            'message'        => QR_TABLE_CLOSED_MESSAGE,
         ];
     }
 
@@ -557,10 +617,8 @@ function validateClientQrSession(PDO $pdo, string $tableCode, string $sessionTok
             $msg = $movedTo !== ''
                 ? "Bàn {$code} đã được gộp sang Bàn {$movedTo}. Phiên cũ đã kết thúc — vui lòng quét mã QR mới tại Bàn {$movedTo} để tiếp tục gọi món."
                 : "Bàn {$code} đã được gộp bàn. Phiên cũ đã kết thúc — vui lòng quét lại mã QR mới tại bàn mới.";
-        } elseif ($reason === 'paid') {
-            $msg = "Bàn {$code} đã hoàn tất thanh toán. Vui lòng quét lại mã QR mới nếu bắt đầu lượt khách mới.";
         } else {
-            $msg = "Phiên gọi món tại Bàn {$code} đã kết thúc. Vui lòng quét lại mã QR mới tại bàn để tiếp tục.";
+            $msg = QR_TABLE_CLOSED_MESSAGE;
         }
 
         return [
@@ -569,6 +627,17 @@ function validateClientQrSession(PDO $pdo, string $tableCode, string $sessionTok
             'close_reason'   => $reason,
             'moved_to_table' => $movedTo,
             'message'        => $msg,
+        ];
+    }
+
+    if (!$tableIsOpen) {
+        closeQrTableSessionInTx($pdo, $code, 'closed');
+        return [
+            'valid'          => false,
+            'session_ended'  => true,
+            'close_reason'   => 'closed',
+            'moved_to_table' => '',
+            'message'        => QR_TABLE_CLOSED_MESSAGE,
         ];
     }
 
