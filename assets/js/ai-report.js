@@ -1,6 +1,6 @@
 /**
- * SmartDine - Điều khiển khối "Trợ lý AI Phân tích Doanh thu & Kho" trên trang Quản trị.
- * Render hoàn toàn bằng createElement + textContent (không dùng innerHTML, không dùng replaceChildren).
+ * SmartDine - Điều khiển nút "Phân tích bằng AI" (4 ô gọn: Doanh thu, Giờ đông nhất, Món bán chạy, Hàng sắp hết).
+ * Render hoàn toàn bằng createElement + textContent.
  */
 (() => {
     const panel = document.querySelector('[data-ai-report-panel]');
@@ -16,8 +16,6 @@
 
     const runBtn = panel.querySelector('[data-ai-report-run]');
     const refreshBtn = panel.querySelector('[data-ai-report-refresh]');
-    const form = panel.querySelector('[data-ai-report-form]');
-    const input = panel.querySelector('[data-ai-report-input]');
     const statusEl = panel.querySelector('[data-ai-report-status]');
     const outputEl = panel.querySelector('[data-ai-report-output]');
     const metaEl = panel.querySelector('[data-ai-report-meta]');
@@ -47,54 +45,60 @@
         busy = disabled;
         if (runBtn) runBtn.disabled = disabled;
         if (refreshBtn) refreshBtn.disabled = disabled;
-        const submitBtn = form ? form.querySelector('button[type="submit"]') : null;
-        if (submitBtn) submitBtn.disabled = disabled;
-        panel.querySelectorAll('[data-ai-report-chip]').forEach((b) => { b.disabled = disabled; });
     };
 
-    const buildListBlock = (titleText, items, blockClass) => {
-        if (!Array.isArray(items) || items.length === 0) return null;
+    const buildMetricCard = (icon, titleText, bodyText, cardClass) => {
         const box = document.createElement('div');
-        box.className = `ai-report-block ${blockClass}`;
+        box.className = `ai-report-block ${cardClass}`;
 
         const h4 = document.createElement('h4');
-        h4.textContent = titleText;
+        h4.textContent = `${icon} ${titleText}`;
         box.appendChild(h4);
 
-        const ul = document.createElement('ul');
-        items.forEach((item) => {
-            const li = document.createElement('li');
-            li.textContent = String(item);
-            ul.appendChild(li);
-        });
-        box.appendChild(ul);
+        const p = document.createElement('p');
+        p.className = 'ai-report-card-text';
+        p.textContent = bodyText || 'Chưa có dữ liệu trong kỳ này.';
+        box.appendChild(p);
+
         return box;
     };
 
     const renderAnalysis = (data) => {
         clearChildren(outputEl);
         const analysis = data.analysis || {};
+        const peakTitle = data.peak_kind === 'day' ? 'Ngày đông nhất' : 'Khung giờ đông nhất';
+
+        const grid = document.createElement('div');
+        grid.className = 'ai-report-grid-4';
+        grid.appendChild(buildMetricCard('💰', 'Doanh thu vs kỳ trước', analysis.revenue_insight, 'is-act'));
+        grid.appendChild(buildMetricCard('⏰', peakTitle, analysis.peak_time_insight, 'is-good'));
+        grid.appendChild(buildMetricCard('🔥', 'Món bán chạy nhất', analysis.top_dish_insight, 'is-hot'));
+        grid.appendChild(buildMetricCard('📦', 'Cảnh báo hàng sắp hết', analysis.low_stock_insight, 'is-warn'));
+        outputEl.appendChild(grid);
 
         const summaryBox = document.createElement('div');
         summaryBox.className = 'ai-report-summary';
-        const summaryLabel = document.createElement('strong');
-        summaryLabel.textContent = 'Nhận định tổng quan: ';
-        summaryBox.appendChild(summaryLabel);
-        summaryBox.appendChild(document.createTextNode(String(analysis.summary || '')));
-        outputEl.appendChild(summaryBox);
 
-        const grid = document.createElement('div');
-        grid.className = 'ai-report-grid';
-        const b1 = buildListBlock('Điểm nổi bật', analysis.highlights, 'is-good');
-        const b2 = buildListBlock('Cần chú ý / Rủi ro', analysis.risks, 'is-warn');
-        const b3 = buildListBlock('Đề xuất hành động', analysis.actions, 'is-act');
-        if (b1) grid.appendChild(b1);
-        if (b2) grid.appendChild(b2);
-        if (b3) grid.appendChild(b3);
-        if (grid.childNodes.length > 0) {
-            outputEl.appendChild(grid);
+        const summaryP = document.createElement('p');
+        summaryP.className = 'ai-report-summary-line';
+        const label = document.createElement('strong');
+        label.textContent = 'Kết luận: ';
+        summaryP.appendChild(label);
+        summaryP.appendChild(document.createTextNode(String(analysis.summary || '')));
+        summaryBox.appendChild(summaryP);
+
+        if (Array.isArray(analysis.actions) && analysis.actions.length > 0) {
+            const ul = document.createElement('ul');
+            ul.className = 'ai-report-action-list';
+            analysis.actions.forEach((act) => {
+                const li = document.createElement('li');
+                li.textContent = String(act);
+                ul.appendChild(li);
+            });
+            summaryBox.appendChild(ul);
         }
 
+        outputEl.appendChild(summaryBox);
         outputEl.hidden = false;
 
         if (metaEl) {
@@ -108,10 +112,10 @@
         }
     };
 
-    const executeAnalysis = async ({ question = '', refresh = false } = {}) => {
+    const executeAnalysis = async (refresh = false) => {
         if (busy) return;
         setButtonsDisabled(true);
-        setStatus('AI đang tổng hợp số liệu và phân tích...', 'loading');
+        setStatus('AI đang tổng hợp 4 chỉ số cần thiết...', 'loading');
 
         try {
             const res = await fetch(apiUrl, {
@@ -127,7 +131,6 @@
                     month,
                     start_date: startDate,
                     end_date: endDate,
-                    question,
                     refresh,
                 }),
             });
@@ -147,20 +150,6 @@
         }
     };
 
-    runBtn?.addEventListener('click', () => executeAnalysis({ question: '', refresh: false }));
-    refreshBtn?.addEventListener('click', () => executeAnalysis({ question: '', refresh: true }));
-
-    panel.querySelectorAll('[data-ai-report-chip]').forEach((chip) => {
-        chip.addEventListener('click', () => {
-            const q = chip.dataset.aiReportChip || '';
-            if (input) input.value = q;
-            executeAnalysis({ question: q, refresh: false });
-        });
-    });
-
-    form?.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const q = (input ? input.value : '').trim();
-        executeAnalysis({ question: q, refresh: false });
-    });
+    runBtn?.addEventListener('click', () => executeAnalysis(false));
+    refreshBtn?.addEventListener('click', () => executeAnalysis(true));
 })();

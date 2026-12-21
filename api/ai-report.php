@@ -36,7 +36,6 @@ $adminId = (int) ($_SESSION['user_id'] ?? 0);
 session_write_close();
 
 $mode         = trim((string) ($payload['mode'] ?? 'day'));
-$question     = trim((string) ($payload['question'] ?? ''));
 $forceRefresh = !empty($payload['refresh']);
 $filters      = [
     'date'       => (string) ($payload['date'] ?? ''),
@@ -70,7 +69,7 @@ try {
     }
 
     $summary = buildCompactAdminReportSummary($pdo, $mode, $filters);
-    $result  = runAdminAiReportAnalysis($pdo, $summary, $question, $forceRefresh);
+    $result  = runAdminAiReportAnalysis($pdo, $summary, $forceRefresh);
 
     if (empty($result['ok'])) {
         $code = (int) ($result['http_code'] ?? 502);
@@ -89,6 +88,7 @@ try {
         'source'       => (string) ($result['source'] ?? ''),
         'generated_at' => (string) ($result['generated_at'] ?? ''),
         'period'       => (string) ($summary['period'] ?? ''),
+        'peak_kind'    => (string) ($summary['peak_kind'] ?? 'hour'),
         'analysis'     => $result['analysis'],
     ]);
 } catch (Throwable $e) {

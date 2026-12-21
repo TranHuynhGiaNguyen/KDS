@@ -865,3 +865,43 @@
   color: #64748b;
   text-align: right;
 }
+
+
+/* Lưới 4 ô gọn cho báo cáo AI v2 */
+.ai-report-grid-4 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .ai-report-grid-4 {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ai-report-block.is-hot {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+
+.ai-report-card-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.ai-report-summary-line {
+  margin: 0;
+}
+
+.ai-report-action-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #334155;
+}

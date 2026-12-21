@@ -285,8 +285,8 @@ $thisMonthStart = date('Y-m-01');
     <div class="ai-report-title-wrap">
       <span class="ai-report-badge">AI</span>
       <div>
-        <h2>Trợ lý AI phân tích doanh thu &amp; kho</h2>
-        <p>Tóm tắt số liệu tổng hợp (không gửi thông tin cá nhân). Kết quả tổng quan được lưu cache để xem lại tốn 0 token.</p>
+        <h2>Trợ lý AI phân tích nhanh</h2>
+        <p>Tóm tắt 4 điểm cần thiết theo kỳ đang lọc: doanh thu so sánh kỳ trước, khung giờ đông nhất, món bán chạy nhất và cảnh báo hàng sắp hết. Tự cache xem lại tốn 0 token.</p>
       </div>
     </div>
     <div class="ai-report-head-actions">
@@ -294,12 +294,6 @@ $thisMonthStart = date('Y-m-01');
       <button type="button" class="btn btn-small btn-primary" data-ai-report-run>Phân tích bằng AI</button>
     </div>
   </div>
-
-  <form class="ai-report-form" data-ai-report-form>
-    <input type="text" class="ai-report-input" data-ai-report-input maxlength="250"
-      placeholder="Hoặc hỏi nhanh về kỳ đang lọc (vd: món nào bán chạy, mặt hàng nào cần nhập thêm)..." autocomplete="off">
-    <button type="submit" class="btn btn-small btn-outline">Hỏi AI</button>
-  </form>
 
   <div class="ai-report-status" data-ai-report-status hidden></div>
   <div class="ai-report-output" data-ai-report-output hidden></div>

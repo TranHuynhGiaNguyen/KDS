@@ -2,23 +2,21 @@
 declare(strict_types=1);
 
 /**
- * SmartDine - Trợ lý AI Phân tích Doanh thu & Kho (chỉ dành cho Admin / Quản trị).
- * - PHP/SQL tổng hợp trước thành JSON gọn (~700–1.200 input tokens/lần), KHÔNG gửi dữ liệu thô / thông tin cá nhân.
- * - Tái sử dụng cụm 3 model Gemini luân phiên + bảng ai_model_cooldowns từ config/ai.php & includes/ai-rate-limit.php.
- * - Tự cache kết quả phân tích tổng quan trong MySQL (ai_report_cache) theo bộ lọc + hash số liệu -> xem lại tốn 0 token.
+ * SmartDine - Trợ lý AI Phân tích nhanh (4 điểm cốt lõi theo kỳ đang lọc).
+ * Chỉ gửi 4 nhóm số liệu tổng hợp (KHÔNG gửi thông tin cá nhân):
+ *   1. Doanh thu & số bill so sánh với ngày/kỳ liền trước
+ *   2. Khung giờ đông nhất (hoặc ngày đông nhất khi lọc tháng / khoảng ngày)
+ *   3. Top món bán chạy nhất
+ *   4. Cảnh báo hàng sắp hết / hết hàng trong kho
+ * Tái sử dụng cụm 3 model Gemini luân phiên + bảng ai_model_cooldowns + cache MySQL (xem lại 0 token).
  */
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/revenue.php';
-require_once __DIR__ . '/kitchen-metrics.php';
-require_once __DIR__ . '/shift-reconciliation.php';
 require_once __DIR__ . '/ai-rate-limit.php';
 
-if (!defined('AI_REPORT_MAX_QUESTION_CHARS')) {
-    define('AI_REPORT_MAX_QUESTION_CHARS', 250);
-}
 if (!defined('AI_REPORT_MAX_OUTPUT_TOKENS')) {
-    define('AI_REPORT_MAX_OUTPUT_TOKENS', 550);
+    define('AI_REPORT_MAX_OUTPUT_TOKENS', 450);
 }
 
 function ensureAiReportCacheSchema(PDO $pdo): void
@@ -41,11 +39,11 @@ function ensureAiReportCacheSchema(PDO $pdo): void
 
     $pdo->exec("
         CREATE TABLE IF NOT EXISTS `ai_report_cache` (
-            `cache_key`    CHAR(64) NOT NULL PRIMARY KEY,
+            `cache_key`     CHAR(64) NOT NULL PRIMARY KEY,
             `response_json` TEXT NOT NULL,
-            `model_used`   VARCHAR(80) NOT NULL DEFAULT '',
-            `generated_at` DATETIME NOT NULL,
-            `expires_at`   DATETIME NOT NULL,
+            `model_used`    VARCHAR(80) NOT NULL DEFAULT '',
+            `generated_at`  DATETIME NOT NULL,
+            `expires_at`    DATETIME NOT NULL,
             INDEX `idx_airc_expires` (`expires_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     ");
@@ -54,125 +52,109 @@ function ensureAiReportCacheSchema(PDO $pdo): void
 }
 
 /**
- * Tổng hợp số liệu gọn cho AI (TUYỆT ĐỐI không kèm tên/SĐT/email/MST khách hàng hay nhận xét thô).
+ * Tổng hợp đúng 4 nhóm số liệu cốt lõi (siêu gọn, không dữ liệu cá nhân).
  */
 function buildCompactAdminReportSummary(PDO $pdo, string $mode, array $filters): array
 {
-    $mode = in_array($mode, ['day', 'month', 'range', 'kitchen', 'reconcile'], true) ? $mode : 'day';
+    $mode  = in_array($mode, ['day', 'month', 'range', 'kitchen', 'reconcile'], true) ? $mode : 'day';
     $today = date('Y-m-d');
 
-    $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($filters['date'] ?? '')) ? (string) $filters['date'] : $today;
-    $month = preg_match('/^\d{4}-\d{2}$/', (string) ($filters['month'] ?? '')) ? (string) $filters['month'] : date('Y-m');
+    $date      = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($filters['date'] ?? '')) ? (string) $filters['date'] : $today;
+    $month     = preg_match('/^\d{4}-\d{2}$/', (string) ($filters['month'] ?? '')) ? (string) $filters['month'] : date('Y-m');
     $startDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($filters['start_date'] ?? '')) ? (string) $filters['start_date'] : date('Y-m-d', strtotime('-6 days'));
-    $endDate = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($filters['end_date'] ?? '')) ? (string) $filters['end_date'] : $today;
+    $endDate   = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($filters['end_date'] ?? '')) ? (string) $filters['end_date'] : $today;
     if ($startDate > $endDate) {
         [$startDate, $endDate] = [$endDate, $startDate];
     }
 
-    $periodLabel = $date;
+    $isDailyView     = ($mode === 'day' || $mode === 'reconcile');
+    $periodLabel     = $date;
+    $compareLabel    = 'ngày liền trước';
     $isCurrentPeriod = false;
-    $revenue = null;
-    $rangeStart = $date;
-    $rangeEnd = $date;
 
     if ($mode === 'month') {
-        $revenue = getRevenueByMonth($pdo, $month);
-        $periodLabel = 'Tháng ' . ($revenue['month_display'] ?? $month);
-        $rangeStart = $month . '-01';
-        $rangeEnd = date('Y-m-t', strtotime($rangeStart));
+        $revenue         = getRevenueByMonth($pdo, $month);
+        $periodLabel     = 'Tháng ' . ($revenue['month_display'] ?? $month);
+        $compareLabel    = 'tháng trước';
         $isCurrentPeriod = ($month === date('Y-m'));
     } elseif ($mode === 'range' || $mode === 'kitchen') {
-        $revenue = getRevenueByRange($pdo, $startDate, $endDate);
-        $periodLabel = (string) ($revenue['date_display'] ?? ($startDate . ' - ' . $endDate));
-        $rangeStart = $startDate;
-        $rangeEnd = $endDate;
+        $revenue         = getRevenueByRange($pdo, $startDate, $endDate);
+        $periodLabel     = (string) ($revenue['date_display'] ?? ($startDate . ' - ' . $endDate));
+        $compareLabel    = 'kỳ liền trước (' . ($revenue['comparison']['prev_date'] ?? '') . ')';
         $isCurrentPeriod = ($endDate >= $today);
     } else {
-        $revenue = getRevenueByDate($pdo, $date);
-        $periodLabel = 'Ngày ' . ($revenue['date_display'] ?? $date);
-        $rangeStart = $date;
-        $rangeEnd = $date;
+        $revenue         = getRevenueByDate($pdo, $date);
+        $periodLabel     = 'Ngày ' . ($revenue['date_display'] ?? $date);
+        $prevDateRaw     = (string) ($revenue['comparison']['prev_date'] ?? date('Y-m-d', strtotime($date . ' -1 day')));
+        $compareLabel    = ($date === $today) ? 'hôm qua (' . date('d/m', strtotime($prevDateRaw)) . ')' : ('ngày ' . date('d/m', strtotime($prevDateRaw)));
         $isCurrentPeriod = ($date >= $today);
     }
 
-    // 1. Doanh thu gọn
-    $topDishes = [];
-    foreach (array_slice((array) ($revenue['top_dishes'] ?? []), 0, 8) as $d) {
-        $topDishes[] = [
-            'name'    => (string) ($d['name'] ?? ($d['item_name'] ?? '')),
-            'qty'     => (int) ($d['qty'] ?? ($d['total_qty'] ?? 0)),
-            'revenue' => (int) ($d['revenue'] ?? ($d['total_revenue'] ?? 0)),
-        ];
-    }
-
-    $areas = [];
-    foreach (array_slice((array) ($revenue['area_breakdown'] ?? []), 0, 5) as $a) {
-        $areas[] = [
-            'name'     => (string) ($a['name'] ?? ($a['area_name'] ?? '')),
-            'revenue'  => (int) ($a['revenue'] ?? ($a['total_revenue'] ?? 0)),
-            'invoices' => (int) ($a['invoices'] ?? ($a['invoice_count'] ?? 0)),
-        ];
-    }
-
-    $payMethods = [];
-    foreach ((array) ($revenue['payment_methods'] ?? []) as $k => $pm) {
-        $payMethods[is_string($k) ? $k : (string) ($pm['method'] ?? $k)] = is_array($pm)
-            ? ['total' => (int) ($pm['total'] ?? ($pm['amount'] ?? 0)), 'count' => (int) ($pm['count'] ?? ($pm['invoices'] ?? 0))]
-            : (int) $pm;
-    }
-
-    // Tìm khung giờ cao điểm (chỉ chế độ ngày)
-    $peakHour = null;
-    if (!empty($revenue['hourly_data']) && is_array($revenue['hourly_data'])) {
-        $best = null;
-        foreach ($revenue['hourly_data'] as $h) {
-            $rev = (int) ($h['revenue'] ?? 0);
-            if ($rev > 0 && ($best === null || $rev > (int) ($best['revenue'] ?? 0))) {
-                $best = ['hour' => (string) ($h['label'] ?? ''), 'revenue' => $rev, 'invoices' => (int) ($h['invoices'] ?? 0)];
-            }
-        }
-        $peakHour = $best;
-    }
-
-    $summary = [
-        'mode'              => $mode,
-        'period'            => $periodLabel,
-        'is_current_period' => $isCurrentPeriod,
-        'revenue'           => [
-            'total_vnd'       => (int) ($revenue['total_revenue'] ?? 0),
-            'invoices'        => (int) ($revenue['total_invoices'] ?? 0),
-            'items_sold'      => (int) ($revenue['total_items_sold'] ?? 0),
-            'avg_order_vnd'   => (int) ($revenue['avg_order_value'] ?? 0),
-            'discount_vnd'    => (int) ($revenue['total_discount'] ?? 0),
-            'vat_vnd'         => (int) ($revenue['total_vat'] ?? 0),
-            'prev_total_vnd'  => (int) ($revenue['comparison']['prev_revenue'] ?? 0),
-            'diff_percent'    => (float) ($revenue['comparison']['diff_percent'] ?? 0),
-            'payment_methods' => $payMethods,
-            'peak_hour'       => $peakHour,
-            'top_dishes'      => $topDishes,
-            'areas'           => $areas,
-        ],
+    // 1. Doanh thu so với ngày/kỳ liền trước
+    $revenueSummary = [
+        'total_vnd'      => (int) ($revenue['total_revenue'] ?? 0),
+        'invoices'       => (int) ($revenue['total_invoices'] ?? 0),
+        'prev_label'     => $compareLabel,
+        'prev_total_vnd' => (int) ($revenue['comparison']['prev_revenue'] ?? 0),
+        'prev_invoices'  => (int) ($revenue['comparison']['prev_invoices'] ?? 0),
+        'diff_vnd'       => (int) ($revenue['comparison']['diff_amount'] ?? 0),
+        'diff_percent'   => (float) ($revenue['comparison']['diff_percent'] ?? 0),
     ];
 
-    // 2. Hiệu suất bếp gọn
-    try {
-        $kitchen = getKitchenPerformanceReport($rangeStart, $rangeEnd);
-        $summary['kitchen'] = [
-            'avg_cook_min'   => (float) ($kitchen['avg_cook_minutes'] ?? 0),
-            'avg_wait_min'   => (float) ($kitchen['avg_wait_minutes'] ?? 0),
-            'total_items'    => (int) ($kitchen['total_completed'] ?? ($kitchen['total_items'] ?? 0)),
-            'delayed_items'  => (int) ($kitchen['delayed_count'] ?? 0),
-        ];
-    } catch (Throwable $e) {
-        // Bỏ qua nếu không tải được số liệu bếp
+    // 2. Khung giờ đông nhất (chế độ ngày) hoặc ngày đông nhất (tháng / khoảng ngày)
+    $peakTime = null;
+    if ($isDailyView && !empty($revenue['hourly_data']) && is_array($revenue['hourly_data'])) {
+        foreach ($revenue['hourly_data'] as $h) {
+            $rev = (int) ($h['revenue'] ?? 0);
+            $inv = (int) ($h['invoices'] ?? 0);
+            if (($rev > 0 || $inv > 0) && ($peakTime === null || $inv > $peakTime['invoices'] || ($inv === $peakTime['invoices'] && $rev > $peakTime['revenue_vnd']))) {
+                $peakTime = [
+                    'type'        => 'hour',
+                    'label'       => (string) ($h['label'] ?? ''),
+                    'revenue_vnd' => $rev,
+                    'invoices'    => $inv,
+                ];
+            }
+        }
+    } elseif (!empty($revenue['daily_data']) && is_array($revenue['daily_data'])) {
+        foreach ($revenue['daily_data'] as $d) {
+            $rev = (int) ($d['revenue'] ?? 0);
+            $inv = (int) ($d['invoices'] ?? 0);
+            if (($rev > 0 || $inv > 0) && ($peakTime === null || $rev > $peakTime['revenue_vnd'])) {
+                $peakTime = [
+                    'type'        => 'day',
+                    'label'       => (string) ($d['label'] ?? ($d['date'] ?? '')),
+                    'revenue_vnd' => $rev,
+                    'invoices'    => $inv,
+                ];
+            }
+        }
     }
 
-    // 3. Tồn kho & cảnh báo sắp hết (nếu bảng products tồn tại trong DB)
+    // 3. Top 5 món bán chạy nhất
+    $topDishes = [];
+    foreach (array_slice((array) ($revenue['top_dishes'] ?? []), 0, 5) as $d) {
+        $name = (string) ($d['name'] ?? ($d['item_name'] ?? ''));
+        if ($name === '') {
+            continue;
+        }
+        $topDishes[] = [
+            'name'        => $name,
+            'qty'         => (int) ($d['qty'] ?? ($d['total_qty'] ?? 0)),
+            'revenue_vnd' => (int) ($d['revenue'] ?? ($d['total_revenue'] ?? 0)),
+        ];
+    }
+
+    // 4. Cảnh báo hàng sắp hết / hết hàng trong kho (ngưỡng <= 15)
+    $lowStock = [
+        'available'     => false,
+        'out_of_stock'  => 0,
+        'items'         => [],
+    ];
     try {
         if ($pdo->query("SHOW TABLES LIKE 'products'")->fetchColumn() !== false) {
-            $totalProducts = (int) $pdo->query("SELECT COUNT(*) FROM `products`")->fetchColumn();
-            $outOfStock = (int) $pdo->query("SELECT COUNT(*) FROM `products` WHERE `quantity` <= 0")->fetchColumn();
-            $lowRows = $pdo->query("
+            $outCount = (int) $pdo->query("SELECT COUNT(*) FROM `products` WHERE `quantity` <= 0")->fetchColumn();
+            $rows = $pdo->query("
                 SELECT `name`, `sku`, `quantity`
                 FROM `products`
                 WHERE `quantity` <= 15
@@ -180,124 +162,74 @@ function buildCompactAdminReportSummary(PDO $pdo, string $mode, array $filters):
                 LIMIT 8
             ")->fetchAll(PDO::FETCH_ASSOC);
 
-            $lowStock = [];
-            foreach ($lowRows as $lr) {
-                $lowStock[] = [
-                    'name' => (string) ($lr['name'] ?? ''),
-                    'sku'  => (string) ($lr['sku'] ?? ''),
-                    'qty'  => (int) ($lr['quantity'] ?? 0),
+            $items = [];
+            foreach ($rows as $r) {
+                $items[] = [
+                    'name' => (string) ($r['name'] ?? ''),
+                    'sku'  => (string) ($r['sku'] ?? ''),
+                    'qty'  => (int) ($r['quantity'] ?? 0),
                 ];
             }
-
-            $summary['warehouse'] = [
-                'total_products'   => $totalProducts,
-                'out_of_stock'     => $outOfStock,
-                'low_stock_items'  => $lowStock,
+            $lowStock = [
+                'available'    => true,
+                'out_of_stock' => $outCount,
+                'items'        => $items,
             ];
         }
     } catch (Throwable $e) {
-        error_log('ai-report warehouse summary: ' . $e->getMessage());
+        error_log('ai-report low stock summary: ' . $e->getMessage());
     }
 
-    // 4. Đối chiếu thực xuất KDS vs kho (chế độ ngày / reconcile)
-    if ($mode === 'day' || $mode === 'reconcile') {
-        try {
-            $rec = getShiftReconciliationReport($pdo, $date);
-            $diffs = [];
-            foreach ((array) ($rec['items'] ?? ($rec['rows'] ?? [])) as $it) {
-                $variance = (int) ($it['variance'] ?? ($it['diff_qty'] ?? 0));
-                if ($variance !== 0) {
-                    $diffs[] = [
-                        'name'     => (string) ($it['name'] ?? ($it['item_name'] ?? '')),
-                        'kds_sold' => (int) ($it['actual_out_qty'] ?? ($it['sold_qty'] ?? 0)),
-                        'variance' => $variance,
-                    ];
-                }
-            }
-            if ($diffs !== []) {
-                $summary['warehouse_variance'] = array_slice($diffs, 0, 5);
-            }
-        } catch (Throwable $e) {
-            // Bỏ qua nếu chưa có snapshot đối chiếu
-        }
-    }
-
-    // 5. Thống kê đánh giá sao gọn (KHÔNG gửi comment hay tên khách)
-    try {
-        if ($pdo->query("SHOW TABLES LIKE 'service_ratings'")->fetchColumn() !== false) {
-            $rStmt = $pdo->prepare("
-                SELECT COUNT(*) AS `total`,
-                       AVG(`rating`) AS `avg_star`,
-                       SUM(CASE WHEN `rating` <= 2 THEN 1 ELSE 0 END) AS `low_count`
-                FROM `service_ratings`
-                WHERE `rating` IS NOT NULL
-                  AND DATE(COALESCE(`rated_at`, `created_at`)) BETWEEN :s AND :e
-            ");
-            $rStmt->execute([':s' => $rangeStart, ':e' => $rangeEnd]);
-            $rr = $rStmt->fetch(PDO::FETCH_ASSOC);
-            if ($rr && (int) ($rr['total'] ?? 0) > 0) {
-                $summary['ratings'] = [
-                    'count'    => (int) $rr['total'],
-                    'avg_star' => round((float) $rr['avg_star'], 2),
-                    'low_1_2'  => (int) ($rr['low_count'] ?? 0),
-                ];
-            }
-        }
-    } catch (Throwable $e) {
-        error_log('ai-report ratings summary: ' . $e->getMessage());
-    }
-
-    return $summary;
+    return [
+        'mode'              => $mode,
+        'period'            => $periodLabel,
+        'peak_kind'         => $isDailyView ? 'hour' : 'day',
+        'is_current_period' => $isCurrentPeriod,
+        'revenue'           => $revenueSummary,
+        'peak_time'         => $peakTime,
+        'top_dishes'        => $topDishes,
+        'low_stock'         => $lowStock,
+    ];
 }
 
 /**
- * Chạy phân tích báo cáo bằng cụm 3 model Gemini luân phiên + cache MySQL.
+ * Gọi cụm 3 model Gemini luân phiên phân tích đúng 4 mục cốt lõi + kết luận & cache MySQL.
  */
 function runAdminAiReportAnalysis(
     PDO $pdo,
     array $summary,
-    string $question = '',
     bool $forceRefresh = false
 ): array {
-    $aiConfig = is_file(__DIR__ . '/../config/ai.php') ? require __DIR__ . '/../config/ai.php' : [];
+    $aiConfig     = is_file(__DIR__ . '/../config/ai.php') ? require __DIR__ . '/../config/ai.php' : [];
     $geminiConfig = is_array($aiConfig['gemini'] ?? null) ? $aiConfig['gemini'] : [];
-    $geminiKey = trim((string) ($geminiConfig['api_key'] ?? ''));
+    $geminiKey    = trim((string) ($geminiConfig['api_key'] ?? ''));
     if ($geminiKey === '' || $geminiKey === 'YOUR_GEMINI_API_KEY_HERE') {
         return ['ok' => false, 'http_code' => 503, 'message' => 'Chưa cấu hình Gemini API Key hợp lệ.'];
     }
 
-    $cleanQuestion = trim($question);
-    if (mb_strlen($cleanQuestion, 'UTF-8') > AI_REPORT_MAX_QUESTION_CHARS) {
-        return ['ok' => false, 'http_code' => 422, 'message' => 'Câu hỏi tối đa ' . AI_REPORT_MAX_QUESTION_CHARS . ' ký tự.'];
-    }
-
     $summaryJson = json_encode($summary, JSON_UNESCAPED_UNICODE);
-    $isDefaultSummary = ($cleanQuestion === '');
-    $cacheKey = '';
+    ensureAiReportCacheSchema($pdo);
+    $cacheKey = hash('sha256', 'v2:' . $summaryJson);
 
-    if ($isDefaultSummary) {
-        ensureAiReportCacheSchema($pdo);
-        $cacheKey = hash('sha256', 'v1:' . $summaryJson);
-        if (!$forceRefresh) {
-            $cStmt = $pdo->prepare("
-                SELECT `response_json`, `model_used`, `generated_at`
-                FROM `ai_report_cache`
-                WHERE `cache_key` = :k AND `expires_at` > NOW()
-                LIMIT 1
-            ");
-            $cStmt->execute([':k' => $cacheKey]);
-            $cached = $cStmt->fetch(PDO::FETCH_ASSOC);
-            if ($cached) {
-                $decoded = json_decode((string) $cached['response_json'], true);
-                if (is_array($decoded) && !empty($decoded['summary'])) {
-                    return [
-                        'ok'           => true,
-                        'cached'       => true,
-                        'source'       => 'gemini (' . $cached['model_used'] . ')',
-                        'generated_at' => (string) $cached['generated_at'],
-                        'analysis'     => $decoded,
-                    ];
-                }
+    if (!$forceRefresh) {
+        $cStmt = $pdo->prepare("
+            SELECT `response_json`, `model_used`, `generated_at`
+            FROM `ai_report_cache`
+            WHERE `cache_key` = :k AND `expires_at` > NOW()
+            LIMIT 1
+        ");
+        $cStmt->execute([':k' => $cacheKey]);
+        $cached = $cStmt->fetch(PDO::FETCH_ASSOC);
+        if ($cached) {
+            $decoded = json_decode((string) $cached['response_json'], true);
+            if (is_array($decoded) && !empty($decoded['summary'])) {
+                return [
+                    'ok'           => true,
+                    'cached'       => true,
+                    'source'       => 'gemini (' . $cached['model_used'] . ')',
+                    'generated_at' => (string) $cached['generated_at'],
+                    'analysis'     => $decoded,
+                ];
             }
         }
     }
@@ -312,24 +244,20 @@ function runAdminAiReportAnalysis(
             $geminiModels[] = $cm;
         }
     }
-    $modelOptions = is_array($geminiConfig['model_options'] ?? null) ? $geminiConfig['model_options'] : [];
+    $modelOptions    = is_array($geminiConfig['model_options'] ?? null) ? $geminiConfig['model_options'] : [];
     $timeoutPerModel = max(5, min(20, (int) ($geminiConfig['timeout_per_model'] ?? 9)));
-    $endpoint = rtrim((string) ($geminiConfig['endpoint'] ?? 'https://generativelanguage.googleapis.com/v1beta/models'), '/');
-    $temperature = (float) ($geminiConfig['temperature'] ?? 0.35);
+    $endpoint        = rtrim((string) ($geminiConfig['endpoint'] ?? 'https://generativelanguage.googleapis.com/v1beta/models'), '/');
+    $temperature     = (float) ($geminiConfig['temperature'] ?? 0.3);
 
-    $taskText = $isDefaultSummary
-        ? 'Hãy phân tích ngắn gọn hiệu quả doanh thu, món bán chạy, hiệu suất bếp, đánh giá sao (nếu có) và cảnh báo tồn kho sắp hết / chênh lệch kho KDS.'
-        : 'Hãy trả lời trực tiếp câu hỏi của Quản trị viên dựa trên số liệu trên: "' . $cleanQuestion . '"';
-
-    $prompt = "Bạn là Chuyên gia phân tích vận hành nhà hàng SmartDine.\n"
-        . "Dưới đây là số liệu tổng hợp THỰC TẾ (JSON):\n"
+    $prompt = "Bạn là Trợ lý phân tích ngắn gọn cho quản lý nhà hàng SmartDine.\n"
+        . "Dữ liệu THỰC TẾ (JSON):\n"
         . $summaryJson . "\n\n"
-        . $taskText . "\n\n"
         . "QUY TẮC BẮT BUỘC:\n"
-        . "1. CHỈ sử dụng con số có trong JSON trên, tuyệt đối KHÔNG tự bịa số liệu hay tên món/mặt hàng.\n"
-        . "2. Trả lời tiếng Việt ngắn gọn, rõ ràng, thực tế cho chủ quán/quản lý.\n"
-        . "3. Trả về ĐÚNG 1 JSON object hợp lệ (không kèm markdown):\n"
-        . '{"summary":"2-3 câu nhận định chính","highlights":["tối đa 3 ý ngắn"],"risks":["tối đa 3 rủi ro/cảnh báo ngắn"],"actions":["tối đa 3 việc nên làm ngay"]}';
+        . "1. CHỈ dùng đúng con số và tên trong JSON trên, tuyệt đối KHÔNG tự bịa.\n"
+        . "2. Mỗi mục viết 1-2 câu tiếng Việt cực ngắn gọn, dễ đọc lướt ngay cho chủ quán.\n"
+        . "3. Nếu mục nào chưa có dữ liệu (vd: peak_time=null, top_dishes=[], low_stock.items=[]), ghi rõ chưa có dữ liệu/chưa có mặt hàng sắp hết.\n"
+        . "4. Trả về ĐÚNG 1 JSON object hợp lệ (không kèm markdown):\n"
+        . '{"revenue_insight":"Doanh thu kỳ này vs kỳ trước (số tiền, % tăng/giảm, số bill)","peak_time_insight":"Khung giờ hoặc ngày đông nhất (kèm số bill/doanh thu)","top_dish_insight":"Món bán chạy nhất và 1-2 món kế tiếp nếu có","low_stock_insight":"Cảnh báo các mặt hàng sắp hết/hết hàng trong kho","summary":"1 câu kết luận ngắn nhất về tình hình chung","actions":["tối đa 2 việc nên làm ngay"]}';
 
     $caCandidates = array_filter([
         (string) ini_get('curl.cainfo'),
@@ -374,11 +302,10 @@ function runAdminAiReportAnalysis(
         ];
     }
 
-    $parsed = null;
+    $parsed    = null;
     $usedModel = '';
-    $lastHttp = 0;
-    $saw429 = false;
-    $lastErr = '';
+    $lastHttp  = 0;
+    $saw429    = false;
 
     foreach ($modelsToTry as $model) {
         $genCfg = [
@@ -391,7 +318,7 @@ function runAdminAiReportAnalysis(
         }
 
         $url = $endpoint . '/' . rawurlencode($model) . ':generateContent?key=' . urlencode($geminiKey);
-        $ch = curl_init($url);
+        $ch  = curl_init($url);
         $opts = [
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => json_encode([
@@ -408,22 +335,22 @@ function runAdminAiReportAnalysis(
             $opts[CURLOPT_CAINFO] = $caFile;
         }
         curl_setopt_array($ch, $opts);
-        $resp = curl_exec($ch);
+        $resp     = curl_exec($ch);
         $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlErr = curl_error($ch);
+        $curlErr  = curl_error($ch);
         curl_close($ch);
 
         $lastHttp = $httpCode;
 
         if ($curlErr !== '' || $resp === false || $httpCode !== 200) {
             $apiErr = '';
-            $cd = 30;
+            $cd     = 30;
             if (is_string($resp) && $resp !== '') {
-                $ej = json_decode($resp, true);
+                $ej     = json_decode($resp, true);
                 $apiErr = (string) ($ej['error']['message'] ?? '');
                 if ($httpCode === 429) {
                     $saw429 = true;
-                    $cd = stripos($apiErr, 'PerDay') !== false ? 300 : 60;
+                    $cd     = stripos($apiErr, 'PerDay') !== false ? 300 : 60;
                 } elseif ($httpCode === 404) {
                     $cd = 600;
                 }
@@ -440,21 +367,22 @@ function runAdminAiReportAnalysis(
             continue;
         }
 
-        $rj = json_decode($resp, true);
-        $txt = trim((string) ($rj['candidates'][0]['content']['parts'][0]['text'] ?? ''));
+        $rj    = json_decode($resp, true);
+        $txt   = trim((string) ($rj['candidates'][0]['content']['parts'][0]['text'] ?? ''));
         $clean = preg_replace('/^```(?:json)?\s*|\s*```$/iu', '', $txt);
-        $cand = json_decode((string) $clean, true);
+        $cand  = json_decode((string) $clean, true);
         if (is_array($cand) && trim((string) ($cand['summary'] ?? '')) !== '') {
             $parsed = [
-                'summary'    => trim((string) $cand['summary']),
-                'highlights' => array_values(array_slice(array_filter(array_map('strval', (array) ($cand['highlights'] ?? [])), static fn($s) => trim($s) !== ''), 0, 4)),
-                'risks'      => array_values(array_slice(array_filter(array_map('strval', (array) ($cand['risks'] ?? [])), static fn($s) => trim($s) !== ''), 0, 4)),
-                'actions'    => array_values(array_slice(array_filter(array_map('strval', (array) ($cand['actions'] ?? [])), static fn($s) => trim($s) !== ''), 0, 4)),
+                'revenue_insight'   => trim((string) ($cand['revenue_insight'] ?? '')),
+                'peak_time_insight' => trim((string) ($cand['peak_time_insight'] ?? '')),
+                'top_dish_insight'  => trim((string) ($cand['top_dish_insight'] ?? '')),
+                'low_stock_insight' => trim((string) ($cand['low_stock_insight'] ?? '')),
+                'summary'           => trim((string) $cand['summary']),
+                'actions'           => array_values(array_slice(array_filter(array_map('strval', (array) ($cand['actions'] ?? [])), static fn($s) => trim($s) !== ''), 0, 2)),
             ];
             $usedModel = $model;
             break;
         }
-        $lastErr = 'invalid JSON from ' . $model;
     }
 
     if ($parsed === null) {
@@ -474,25 +402,23 @@ function runAdminAiReportAnalysis(
     }
 
     $generatedAt = date('Y-m-d H:i:s');
-    if ($isDefaultSummary && $cacheKey !== '') {
-        try {
-            $ttlSec = !empty($summary['is_current_period']) ? 1800 : 86400;
-            $pdo->prepare("
-                INSERT INTO `ai_report_cache` (`cache_key`, `response_json`, `model_used`, `generated_at`, `expires_at`)
-                VALUES (:k, :json, :model, NOW(), DATE_ADD(NOW(), INTERVAL {$ttlSec} SECOND))
-                ON DUPLICATE KEY UPDATE
-                    `response_json` = VALUES(`response_json`),
-                    `model_used` = VALUES(`model_used`),
-                    `generated_at` = NOW(),
-                    `expires_at` = DATE_ADD(NOW(), INTERVAL {$ttlSec} SECOND)
-            ")->execute([
-                ':k'     => $cacheKey,
-                ':json'  => json_encode($parsed, JSON_UNESCAPED_UNICODE),
-                ':model' => $usedModel,
-            ]);
-        } catch (Throwable $e) {
-            error_log('ai-report cache save: ' . $e->getMessage());
-        }
+    try {
+        $ttlSec = !empty($summary['is_current_period']) ? 1800 : 86400;
+        $pdo->prepare("
+            INSERT INTO `ai_report_cache` (`cache_key`, `response_json`, `model_used`, `generated_at`, `expires_at`)
+            VALUES (:k, :json, :model, NOW(), DATE_ADD(NOW(), INTERVAL {$ttlSec} SECOND))
+            ON DUPLICATE KEY UPDATE
+                `response_json` = VALUES(`response_json`),
+                `model_used` = VALUES(`model_used`),
+                `generated_at` = NOW(),
+                `expires_at` = DATE_ADD(NOW(), INTERVAL {$ttlSec} SECOND)
+        ")->execute([
+            ':k'     => $cacheKey,
+            ':json'  => json_encode($parsed, JSON_UNESCAPED_UNICODE),
+            ':model' => $usedModel,
+        ]);
+    } catch (Throwable $e) {
+        error_log('ai-report cache save: ' . $e->getMessage());
     }
 
     return [
