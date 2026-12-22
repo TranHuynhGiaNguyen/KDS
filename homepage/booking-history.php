@@ -14,6 +14,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/restaurant.php';
+require_once __DIR__ . '/../includes/reservation-guard.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -104,7 +105,7 @@ $bookings = [];
 
 function isValidBookingPhone($phone)
 {
-    return preg_match('/^[0-9+\s().-]{9,20}$/', $phone);
+    return isValidReservationPhone(normalizeReservationPhone((string) $phone));
 }
 
 /*
@@ -147,19 +148,19 @@ if (
              * Chỉ cho phép hủy khi trạng thái pending/confirmed
              * và thời gian đặt vẫn còn ở tương lai.
              */
+            $normalizedPhone = normalizeReservationPhone($phone);
+            $phoneCandidates = reservationPhoneCandidates($normalizedPhone, $phone);
+            $phonePlaceholders = implode(', ', array_fill(0, count($phoneCandidates), '?'));
             $update = $pdo->prepare("
                 UPDATE public_reservations
                 SET status = 'cancelled'
-                WHERE id = :id
-                  AND phone = :phone
+                WHERE id = ?
+                  AND phone IN ($phonePlaceholders)
                   AND status IN ('pending', 'confirmed')
                   AND TIMESTAMP(reservation_date, reservation_time) > NOW()
             ");
 
-            $update->execute([
-                ':id' => $bookingId,
-                ':phone' => $phone
-            ]);
+            $update->execute(array_merge([$bookingId], $phoneCandidates));
 
             if ($update->rowCount() === 1) {
                 $success = 'Đã hủy đặt bàn thành công.';
@@ -210,6 +211,9 @@ if (
 if ($searched && empty($errors)) {
 
     try {
+        $normalizedPhone = normalizeReservationPhone($phone);
+        $phoneCandidates = reservationPhoneCandidates($normalizedPhone, $phone);
+        $phonePlaceholders = implode(', ', array_fill(0, count($phoneCandidates), '?'));
         $stmt = $pdo->prepare("
             SELECT
                 r.*,
@@ -221,15 +225,13 @@ if ($searched && empty($errors)) {
                 ON a.id = r.area_id
             LEFT JOIN dining_tables t
                 ON t.id = r.table_id
-            WHERE r.phone = :phone
+            WHERE r.phone IN ($phonePlaceholders)
             ORDER BY
                 r.created_at DESC,
                 r.id DESC
         ");
 
-        $stmt->execute([
-            ':phone' => $phone
-        ]);
+        $stmt->execute($phoneCandidates);
 
         $bookings = $stmt->fetchAll(PDO::FETCH_ASSOC);
 

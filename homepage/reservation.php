@@ -15,6 +15,7 @@ date_default_timezone_set('Asia/Ho_Chi_Minh');
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/restaurant.php';
+require_once __DIR__ . '/../includes/reservation-guard.php';
 
 if (session_status() === PHP_SESSION_NONE) {
     session_start();
@@ -132,14 +133,19 @@ $pdo->exec("
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
 ");
 
+ensureReservationRateLimitSchema($pdo);
+
 /*
 |--------------------------------------------------------------------------
-| TOKEN BẢO VỆ FORM
+| TOKEN BẢO VỆ FORM & MỐC THỜI GIAN MỞ FORM (CHỐNG BOT)
 |--------------------------------------------------------------------------
 */
 
 if (empty($_SESSION['public_reservation_token'])) {
     $_SESSION['public_reservation_token'] = bin2hex(random_bytes(32));
+}
+if (empty($_SESSION['public_reservation_form_ts'])) {
+    $_SESSION['public_reservation_form_ts'] = time();
 }
 
 /*
@@ -266,20 +272,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $token = $_POST['reservation_token'] ?? '';
+    $botCheckPassed = true;
 
     if (
         !is_string($token) ||
         !hash_equals($_SESSION['public_reservation_token'], $token)
     ) {
         $errors[] = 'Phiên gửi biểu mẫu không hợp lệ. Vui lòng tải lại trang.';
+        $botCheckPassed = false;
+    } else {
+        $botTrap = checkReservationBotTrap(
+            $_POST,
+            (int) ($_SESSION['public_reservation_form_ts'] ?? 0)
+        );
+        if (!$botTrap['ok']) {
+            $errors[] = $botTrap['message'];
+            $botCheckPassed = false;
+        }
     }
 
     if ($form['customer_name'] === '') {
         $errors[] = 'Vui lòng nhập họ và tên.';
     }
 
-    if (!preg_match('/^[0-9+\s().-]{9,20}$/', $form['phone'])) {
-        $errors[] = 'Số điện thoại không hợp lệ.';
+    $normalizedPhone = normalizeReservationPhone($form['phone']);
+    if (!isValidReservationPhone($normalizedPhone)) {
+        $errors[] = 'Số điện thoại Việt Nam không hợp lệ (ví dụ: 0901234567).';
     }
 
     if (
@@ -334,33 +352,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (!$errors) {
+    if (!$errors && $botCheckPassed) {
         try {
+            $clientIp = getReservationClientIp();
             $pdo->beginTransaction();
 
             /*
-             * Kiểm tra yêu cầu trùng số điện thoại,
-             * cùng ngày và cùng giờ.
+             * Lớp 2: Kiểm tra giới hạn tần suất theo IP và SĐT (atomic FOR UPDATE).
+             * Chỉ trừ lượt khi lưu đơn thành công để không phạt khách gặp bàn vừa bị chọn.
              */
-            $duplicate = $pdo->prepare("
-                SELECT id
-                FROM public_reservations
-                WHERE phone = ?
-                  AND reservation_date = ?
-                  AND reservation_time = ?
-                  AND status IN ('pending', 'confirmed', 'seated')
-                LIMIT 1
-            ");
+            $rlState = checkReservationRateLimitInTx($pdo, $clientIp, $normalizedPhone);
+            if (!$rlState['allowed']) {
+                throw new Exception($rlState['message']);
+            }
 
-            $duplicate->execute([
-                $form['phone'],
-                $form['reservation_date'],
-                $form['reservation_time']
-            ]);
-
-            if ($duplicate->fetch()) {
+            /*
+             * Lớp 1a: Giới hạn tối đa số đơn đang chờ duyệt (pending) trên 1 SĐT.
+             */
+            if (countActivePendingByPhone($pdo, $normalizedPhone, $form['phone']) >= RESERVATION_MAX_PENDING_PER_PHONE) {
                 throw new Exception(
-                    'Bạn đã có yêu cầu đặt bàn bằng số điện thoại này vào cùng thời gian.'
+                    'Số điện thoại này đang có ' . RESERVATION_MAX_PENDING_PER_PHONE . ' yêu cầu chờ xác nhận. Vui lòng chờ nhà hàng xử lý hoặc hủy bớt tại trang Tra cứu đặt bàn.'
+                );
+            }
+
+            $startDateTime = new DateTime(
+                $form['reservation_date'] . ' ' . $form['reservation_time']
+            );
+
+            $endDateTime = clone $startDateTime;
+            $endDateTime->modify('+120 minutes');
+            $startSql = $startDateTime->format('Y-m-d H:i:s');
+            $endSql = $endDateTime->format('Y-m-d H:i:s');
+
+            /*
+             * Lớp 1b: Kiểm tra trùng lịch theo khoảng 120 phút đối với cùng SĐT đã chuẩn hóa.
+             */
+            if (hasOverlappingPhoneReservation($pdo, $normalizedPhone, $startSql, $endSql, $form['phone'])) {
+                throw new Exception(
+                    'Bạn đã có yêu cầu đặt bàn bằng số điện thoại này trong cùng khung giờ (120 phút).'
                 );
             }
 
@@ -393,16 +422,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /*
-             * Kiểm tra lại lịch trùng ngay trước khi lưu.
+             * Kiểm tra lại lịch trùng của bàn ngay trước khi lưu.
              * Khoảng sử dụng bàn mặc định là 120 phút.
              */
-            $startDateTime = new DateTime(
-                $form['reservation_date'] . ' ' . $form['reservation_time']
-            );
-
-            $endDateTime = clone $startDateTime;
-            $endDateTime->modify('+120 minutes');
-
             $checkConflict = $pdo->prepare("
                 SELECT id
                 FROM public_reservations
@@ -419,8 +441,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $checkConflict->execute([
                 ':table_id' => $tableId,
-                ':requested_end' => $endDateTime->format('Y-m-d H:i:s'),
-                ':requested_start' => $startDateTime->format('Y-m-d H:i:s')
+                ':requested_end' => $endSql,
+                ':requested_start' => $startSql
             ]);
 
             if ($checkConflict->fetch()) {
@@ -430,7 +452,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /*
-             * Lưu đặt bàn.
+             * Lưu đặt bàn với SĐT đã chuẩn hóa.
              */
             $insert = $pdo->prepare("
                 INSERT INTO public_reservations (
@@ -462,7 +484,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $insert->execute([
                 ':customer_name' => $form['customer_name'],
-                ':phone' => $form['phone'],
+                ':phone' => $normalizedPhone,
                 ':email' => $form['email'] ?: null,
                 ':guests' => $guests,
                 ':reservation_date' => $form['reservation_date'],
@@ -481,11 +503,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 STR_PAD_LEFT
             );
 
+            consumeReservationRateLimitInTx($pdo, $rlState);
+
             $pdo->commit();
+            pruneReservationRateLimits($pdo);
 
             $success = 'Đặt bàn thành công! Yêu cầu của bạn đang chờ nhà hàng xác nhận.';
 
             $_SESSION['public_reservation_token'] = bin2hex(random_bytes(32));
+            $_SESSION['public_reservation_form_ts'] = time();
 
             $form = [
                 'customer_name' => '',
@@ -1258,6 +1284,11 @@ $minDate = date('Y-m-d');
                 name="reservation_token"
                 value="<?= h($_SESSION['public_reservation_token']) ?>"
             >
+
+            <div style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;" aria-hidden="true">
+                <label for="website">Website</label>
+                <input type="text" id="website" name="website" tabindex="-1" autocomplete="off" value="">
+            </div>
 
             <h2 class="form-section-title">Thông tin khách hàng</h2>
 
