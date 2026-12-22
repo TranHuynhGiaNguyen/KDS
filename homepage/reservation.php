@@ -329,14 +329,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $areaId = filter_var($form['area_id'], FILTER_VALIDATE_INT);
-    $tableId = filter_var($form['table_id'], FILTER_VALIDATE_INT);
 
     if (!$areaId) {
         $errors[] = 'Vui lòng chọn khu vực.';
-    }
-
-    if (!$tableId) {
-        $errors[] = 'Vui lòng chọn bàn.';
     }
 
     if ($areaId) {
@@ -394,37 +389,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             /*
-             * Khóa dòng bàn được chọn trong lúc xử lý
-             * để hạn chế hai yêu cầu cùng chọn một bàn.
+             * Tự động chọn và khóa bàn trống phù hợp nhất trong khu vực (nhỏ nhất đủ sức chứa).
+             * Khóa toàn bộ bàn phù hợp trong khu vực để tránh hai yêu cầu đồng thời trùng bàn.
              */
-            $lockTable = $pdo->prepare("
+            $lockTables = $pdo->prepare("
                 SELECT id, code, name, capacity
                 FROM dining_tables
-                WHERE id = ?
-                  AND area_id = ?
+                WHERE area_id = ?
                   AND status = 'active'
                   AND capacity >= ?
+                ORDER BY capacity ASC, sort_order ASC, id ASC
                 FOR UPDATE
             ");
+            $lockTables->execute([$areaId, $guests]);
+            $candidateTables = $lockTables->fetchAll(PDO::FETCH_ASSOC);
 
-            $lockTable->execute([
-                $tableId,
-                $areaId,
-                $guests
-            ]);
-
-            $table = $lockTable->fetch(PDO::FETCH_ASSOC);
-
-            if (!$table) {
+            if (!$candidateTables) {
                 throw new Exception(
-                    'Bàn bạn chọn không còn hợp lệ hoặc không đủ sức chứa. Vui lòng chọn bàn khác.'
+                    'Khu vực bạn chọn hiện không có bàn đủ sức chứa. Vui lòng chọn khu vực khác.'
                 );
             }
 
-            /*
-             * Kiểm tra lại lịch trùng của bàn ngay trước khi lưu.
-             * Khoảng sử dụng bàn mặc định là 120 phút.
-             */
             $checkConflict = $pdo->prepare("
                 SELECT id
                 FROM public_reservations
@@ -439,15 +424,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 LIMIT 1
             ");
 
-            $checkConflict->execute([
-                ':table_id' => $tableId,
-                ':requested_end' => $endSql,
-                ':requested_start' => $startSql
-            ]);
+            $tableId = 0;
+            foreach ($candidateTables as $candidate) {
+                $checkConflict->execute([
+                    ':table_id' => (int) $candidate['id'],
+                    ':requested_end' => $endSql,
+                    ':requested_start' => $startSql
+                ]);
+                if (!$checkConflict->fetch()) {
+                    $tableId = (int) $candidate['id'];
+                    break;
+                }
+            }
 
-            if ($checkConflict->fetch()) {
+            if ($tableId <= 0) {
                 throw new Exception(
-                    'Rất tiếc, bàn này vừa được đặt vào khung giờ bạn chọn. Vui lòng chọn bàn khác.'
+                    'Rất tiếc, khu vực này đã hết bàn trống phù hợp vào khung giờ bạn chọn. Vui lòng chọn khung giờ hoặc khu vực khác.'
                 );
             }
 
@@ -1234,8 +1226,8 @@ $minDate = date('Y-m-d');
         <span class="eyebrow"><?= h(mb_strtoupper($restaurant['name'] ?? 'NTKRestaurant', 'UTF-8')) ?></span>
         <h1>Đặt bàn ngay</h1>
         <p>
-            Chọn thời gian, khu vực và bàn phù hợp.
-            Nhà hàng sẽ tiếp nhận và xác nhận yêu cầu đặt bàn của bạn.
+            Chọn thời gian và khu vực phù hợp.
+            Nhà hàng sẽ sắp xếp bàn và xác nhận yêu cầu đặt bàn của bạn.
         </p>
     </section>
 
@@ -1397,47 +1389,6 @@ $minDate = date('Y-m-d');
 
             <hr class="section-divider">
 
-            <h2 class="form-section-title">Chọn bàn</h2>
-
-            <p class="table-help">
-                Sau khi chọn ngày, giờ, số lượng khách và khu vực,
-                hệ thống sẽ hiển thị những bàn phù hợp để bạn lựa chọn.
-            </p>
-
-            <div class="table-status">
-                <span class="status-item">
-                    <i class="status-dot dot-available"></i>
-                    Còn trống
-                </span>
-
-                <span class="status-item">
-                    <i class="status-dot dot-unavailable"></i>
-                    Đã được đặt
-                </span>
-
-                <span class="status-item">
-                    <i class="status-dot dot-selected"></i>
-                    Đang chọn
-                </span>
-            </div>
-
-            <div id="tableMessage" class="table-message">
-                Vui lòng chọn ngày, giờ, số người và khu vực để xem bàn.
-            </div>
-
-            <div id="tableList" class="table-list"></div>
-
-            <div id="selectedTableInfo" class="selected-table-info"></div>
-
-            <input
-                type="hidden"
-                name="table_id"
-                id="table_id"
-                value="<?= h($form['table_id']) ?>"
-            >
-
-            <hr class="section-divider">
-
             <div class="field">
                 <label for="note">Ghi chú</label>
                 <textarea
@@ -1470,244 +1421,15 @@ $minDate = date('Y-m-d');
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-
-    const dateInput = document.getElementById('reservation_date');
-    const timeInput = document.getElementById('reservation_time');
-    const guestsInput = document.getElementById('guests');
-    const areaInput = document.getElementById('area_id');
-
-    const tableList = document.getElementById('tableList');
-    const tableMessage = document.getElementById('tableMessage');
-    const tableIdInput = document.getElementById('table_id');
-    const selectedTableInfo = document.getElementById('selectedTableInfo');
-
     const form = document.getElementById('reservationForm');
     const submitButton = document.getElementById('submitButton');
 
-    let requestNumber = 0;
-
-    function clearSelectedTable() {
-        tableIdInput.value = '';
-        selectedTableInfo.style.display = 'none';
-        selectedTableInfo.textContent = '';
-    }
-
-    function showMessage(message, type = '') {
-        tableMessage.textContent = message;
-        tableMessage.className = 'table-message';
-
-        if (type === 'error') {
-            tableMessage.classList.add('error-message');
-        }
-
-        if (type === 'success') {
-            tableMessage.classList.add('success-message');
-        }
-    }
-
-    function escapeHtml(value) {
-        return String(value ?? '').replace(/[&<>"']/g, function (char) {
-            return {
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#039;'
-            }[char];
+    if (form && submitButton) {
+        form.addEventListener('submit', function () {
+            submitButton.disabled = true;
+            submitButton.textContent = 'Đang gửi yêu cầu...';
         });
     }
-
-    async function loadAvailableTables() {
-
-        const date = dateInput.value;
-        const time = timeInput.value;
-        const guests = guestsInput.value;
-        const areaId = areaInput.value;
-
-        const currentRequest = ++requestNumber;
-
-        tableList.innerHTML = '';
-        clearSelectedTable();
-
-        if (!date || !time || !guests || !areaId) {
-            showMessage(
-                'Vui lòng chọn ngày, giờ, số người và khu vực để xem bàn.'
-            );
-            return;
-        }
-
-        if (Number(guests) < 1 || Number(guests) > 30) {
-            showMessage('Số lượng khách phải từ 1 đến 30.', 'error');
-            return;
-        }
-
-        showMessage('Đang kiểm tra bàn phù hợp...');
-
-        const params = new URLSearchParams({
-            action: 'available_tables',
-            date: date,
-            time: time,
-            guests: guests,
-            area_id: areaId
-        });
-
-        try {
-            const response = await fetch(
-                'reservation.php?' + params.toString(),
-                {
-                    method: 'GET',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest'
-                    }
-                }
-            );
-
-            const result = await response.json();
-
-            if (currentRequest !== requestNumber) {
-                return;
-            }
-
-            if (!response.ok || !result.success) {
-                showMessage(
-                    result.message || 'Không thể tải danh sách bàn.',
-                    'error'
-                );
-                return;
-            }
-
-            renderTables(result.tables || []);
-
-        } catch (error) {
-            if (currentRequest !== requestNumber) {
-                return;
-            }
-
-            showMessage(
-                'Không thể kết nối đến máy chủ. Vui lòng thử lại.',
-                'error'
-            );
-        }
-    }
-
-    function renderTables(tables) {
-
-        tableList.innerHTML = '';
-        clearSelectedTable();
-
-        if (tables.length === 0) {
-            showMessage(
-                'Không có bàn phù hợp với số lượng khách trong khu vực này.',
-                'error'
-            );
-            return;
-        }
-
-        let availableCount = 0;
-
-        tables.forEach(function (table) {
-
-            const isAvailable = Number(table.is_available) === 1;
-
-            if (isAvailable) {
-                availableCount++;
-            }
-
-            const item = document.createElement('div');
-            item.className = 'table-option' +
-                (isAvailable ? '' : ' unavailable');
-
-            const input = document.createElement('input');
-            input.type = 'radio';
-            input.name = 'table_choice';
-            input.id = 'table_' + table.id;
-            input.value = table.id;
-            input.disabled = !isAvailable;
-
-            const label = document.createElement('label');
-            label.htmlFor = input.id;
-
-            const tableName = table.name || table.code || ('Bàn ' + table.id);
-            const tableCode = table.code || ('B' + table.id);
-
-            label.innerHTML = `
-                <strong>${escapeHtml(tableName)}</strong>
-                <span>Mã: ${escapeHtml(tableCode)}</span>
-                <span>Sức chứa: ${escapeHtml(table.capacity)} người</span>
-                <span class="table-state">
-                    ${isAvailable ? 'Còn trống' : 'Đã được đặt'}
-                </span>
-            `;
-
-            input.addEventListener('change', function () {
-                if (this.checked) {
-                    tableIdInput.value = this.value;
-
-                    selectedTableInfo.style.display = 'block';
-                    selectedTableInfo.textContent =
-                        'Bạn đang chọn: ' + tableName +
-                        ' (' + tableCode + ') - Sức chứa ' +
-                        table.capacity + ' người.';
-                }
-            });
-
-            item.appendChild(input);
-            item.appendChild(label);
-            tableList.appendChild(item);
-        });
-
-        if (availableCount > 0) {
-            showMessage(
-                'Tìm thấy ' + tables.length +
-                ' bàn phù hợp, trong đó có ' +
-                availableCount + ' bàn còn trống.',
-                'success'
-            );
-        } else {
-            showMessage(
-                'Các bàn phù hợp trong khu vực này đã được đặt hết. Vui lòng đổi giờ hoặc khu vực.',
-                'error'
-            );
-        }
-    }
-
-    dateInput.addEventListener('change', loadAvailableTables);
-    timeInput.addEventListener('change', loadAvailableTables);
-    guestsInput.addEventListener('change', loadAvailableTables);
-    areaInput.addEventListener('change', loadAvailableTables);
-
-    form.addEventListener('submit', function (event) {
-
-        if (!tableIdInput.value) {
-            event.preventDefault();
-
-            showMessage(
-                'Bạn cần chọn một bàn còn trống trước khi gửi yêu cầu.',
-                'error'
-            );
-
-            tableList.scrollIntoView({
-                behavior: 'smooth',
-                block: 'center'
-            });
-
-            return;
-        }
-
-        submitButton.disabled = true;
-        submitButton.textContent = 'Đang gửi yêu cầu...';
-    });
-
-    // Nếu trang được tải lại sau khi có lỗi, tải lại danh sách bàn.
-    if (
-        dateInput.value &&
-        timeInput.value &&
-        guestsInput.value &&
-        areaInput.value
-    ) {
-        loadAvailableTables();
-    }
-
 });
 </script>
 
