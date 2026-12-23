@@ -113,6 +113,10 @@
           <span>Thuế VAT (<?= escapeHtml($bill['vat_rate'] * 100) ?>%):</span>
           <b><?= formatMoney((int) $bill['vat']) ?></b>
         </div>
+        <div class="pos-total-row pos-draft-count-row" data-pos-draft-summary hidden>
+          <span>Nháp chưa gửi bếp:</span>
+          <b data-pos-draft-count>0 phần</b>
+        </div>
         <div class="pos-total-row grand">
           <span>Thanh toán:</span>
           <span><?= formatMoney((int) $bill['total']) ?></span>
@@ -362,7 +366,16 @@
     </div>
 
     <div class="pos-bottom-right">
+      <?php if ($canAdd): ?>
+        <button type="button"
+                class="pos-confirm-orange"
+                data-pos-confirm-draft
+                disabled>
+          <span data-pos-confirm-label>Xác nhận</span>
+        </button>
+      <?php endif; ?>
       <a class="pos-confirm-green<?= !$hasOrderItems ? ' is-disabled' : '' ?>"
+         data-pos-payment-link
          href="<?= $hasOrderItems ? ('index.php?page=payment&table=' . urlencode($currentTable)) : '#' ?>">
         <span>✓ Thanh toán</span>
       </a>
@@ -442,7 +455,7 @@
   <form class="add-item-form" data-cancel-qty-form novalidate>
     <div class="add-item-head">
       <div>
-        <h3 style="margin:0;">Xác nhận hủy / giảm món</h3>
+        <h3 style="margin:0;" data-cancel-dialog-heading>Xác nhận hủy / giảm món</h3>
         <small style="color:#64748b;" data-cancel-item-title>...</small>
       </div>
       <button class="add-item-close" type="button" data-cancel-close aria-label="Đóng">✕</button>

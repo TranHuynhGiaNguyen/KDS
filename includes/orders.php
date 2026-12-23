@@ -49,6 +49,7 @@ const ORDER_ACTION_BUTTONS = [
 const ORDER_CANCEL_LOCKED_MESSAGE = 'Món này đã được hủy hoặc đã hoàn tất thanh toán.';
 
 const ORDER_ADD_MAX_QTY = 20;
+const ORDER_BATCH_MAX_ITEMS = 100;
 
 class OrderException extends DomainException {}
 
@@ -328,6 +329,85 @@ function addOrderItem(PDO $pdo, string $tableCode, int $dishId, int $qty, string
         }
 
         return $itemId;
+    } catch (Throwable $e) {
+        if ($ownTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Thêm nguyên lô món nháp vào bàn trong 1 giao dịch SQL duy nhất.
+ * Nếu bất kỳ món nào không hợp lệ (hết hàng, sai khóa menu...), toàn bộ lô sẽ rollback.
+ *
+ * @param array<int, array<string, mixed>> $items
+ * @throws OrderException khi danh sách món rỗng hoặc dữ liệu từng món không hợp lệ
+ */
+function addOrderItemsBatch(PDO $pdo, string $tableCode, array $items, ?int $userId): array
+{
+    if ($items === []) {
+        throw new OrderException('Giỏ nháp đang trống.');
+    }
+
+    if (count($items) > ORDER_BATCH_MAX_ITEMS) {
+        throw new OrderException('Mỗi lần xác nhận tối đa ' . ORDER_BATCH_MAX_ITEMS . ' dòng món.');
+    }
+
+    $normalized = [];
+    foreach ($items as $index => $entry) {
+        if (!is_array($entry)) {
+            throw new OrderException('Dòng món thứ ' . ($index + 1) . ' không hợp lệ.');
+        }
+        $dishId = (int) ($entry['dish_id'] ?? 0);
+        $qty    = (int) ($entry['qty'] ?? 0);
+        $note   = isset($entry['note']) && is_string($entry['note']) ? $entry['note'] : '';
+
+        if ($dishId < 1) {
+            throw new OrderException('Mã món ở dòng thứ ' . ($index + 1) . ' không hợp lệ.');
+        }
+        if ($qty < 1 || $qty > ORDER_ADD_MAX_QTY) {
+            throw new OrderException('Số lượng mỗi dòng phải từ 1 đến ' . ORDER_ADD_MAX_QTY . '.');
+        }
+
+        $normalized[] = [
+            'dish_id' => $dishId,
+            'qty'     => $qty,
+            'note'    => $note,
+        ];
+    }
+
+    $ownTx = !$pdo->inTransaction();
+    if ($ownTx) {
+        $pdo->beginTransaction();
+    }
+
+    try {
+        $itemIds  = [];
+        $totalQty = 0;
+
+        foreach ($normalized as $entry) {
+            $itemIds[] = addOrderItem(
+                $pdo,
+                $tableCode,
+                $entry['dish_id'],
+                $entry['qty'],
+                $entry['note'],
+                $userId
+            );
+            $totalQty += $entry['qty'];
+        }
+
+        if ($ownTx) {
+            $pdo->commit();
+        }
+
+        return [
+            'ok'        => true,
+            'item_ids'  => $itemIds,
+            'count'     => count($itemIds),
+            'total_qty' => $totalQty,
+        ];
     } catch (Throwable $e) {
         if ($ownTx && $pdo->inTransaction()) {
             $pdo->rollBack();

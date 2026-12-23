@@ -64,11 +64,18 @@
                 const rightInfo = currentPosShell.querySelector('.pos-info-dark');
                 const freshRightInfo = doc.querySelector('.pos-info-dark');
 
-                if (leftBill && freshLeftBill && freshLeftBill.innerHTML !== leftBill.innerHTML) {
-                    leftBill.innerHTML = freshLeftBill.innerHTML;
+                const serverLeftHtml = freshLeftBill ? freshLeftBill.innerHTML : null;
+                if (leftBill && serverLeftHtml !== null && serverLeftHtml !== currentPosShell.dataset.lastLeftHtml) {
+                    const prevScroll = leftBill.querySelector('[data-pos-bill-scroll]')?.scrollTop ?? 0;
+                    leftBill.innerHTML = serverLeftHtml;
+                    currentPosShell.dataset.lastLeftHtml = serverLeftHtml;
+                    const newScrollEl = leftBill.querySelector('[data-pos-bill-scroll]');
+                    if (newScrollEl) newScrollEl.scrollTop = prevScroll;
                 }
-                if (bottomBar && freshBottomBar && freshBottomBar.innerHTML !== bottomBar.innerHTML) {
-                    bottomBar.innerHTML = freshBottomBar.innerHTML;
+                const serverBottomHtml = freshBottomBar ? freshBottomBar.innerHTML : null;
+                if (bottomBar && serverBottomHtml !== null && serverBottomHtml !== currentPosShell.dataset.lastBottomHtml) {
+                    bottomBar.innerHTML = serverBottomHtml;
+                    currentPosShell.dataset.lastBottomHtml = serverBottomHtml;
                 }
                 if (rightInfo && freshRightInfo && freshRightInfo.innerHTML !== rightInfo.innerHTML) {
                     rightInfo.innerHTML = freshRightInfo.innerHTML;
@@ -296,16 +303,71 @@
         // Dialog chọn số lượng cần hủy
         const cancelDialog = document.querySelector('[data-cancel-qty-dialog]');
         const cancelForm = document.querySelector('[data-cancel-qty-form]');
+        const cancelHeading = document.querySelector('[data-cancel-dialog-heading]');
         const cancelTitle = document.querySelector('[data-cancel-item-title]');
         const cancelMaxLabel = document.querySelector('[data-cancel-max-label]');
         const cancelQtyInput = document.querySelector('[data-cancel-qty-input]');
         const cancelQuickRow = document.querySelector('[data-cancel-quick-row]');
         const cancelSummary = document.querySelector('[data-cancel-summary]');
         const cancelSubmitBtn = document.querySelector('[data-cancel-submit]');
+        const bottomBarSection = posShell.querySelector('.pos-bottom-bar');
+
+        if (leftBillSection && !posShell.dataset.lastLeftHtml) {
+            posShell.dataset.lastLeftHtml = leftBillSection.innerHTML;
+        }
+        if (bottomBarSection && !posShell.dataset.lastBottomHtml) {
+            posShell.dataset.lastBottomHtml = bottomBarSection.innerHTML;
+        }
+
+        const draftStorageKey = `smartdine_classic_pos_draft_${tableCode}`;
+        let draftSeq = 1;
+        let submittingDraft = false;
+
+        const loadDraftItems = () => {
+            try {
+                const raw = sessionStorage.getItem(draftStorageKey);
+                if (!raw) return [];
+                const parsed = JSON.parse(raw);
+                if (!Array.isArray(parsed)) return [];
+                return parsed
+                    .filter((item) => item && Number(item.dish_id) > 0 && Number(item.qty) >= 1)
+                    .map((item) => ({
+                        key: `draft_${draftSeq++}`,
+                        dish_id: Number(item.dish_id),
+                        name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : 'Món',
+                        qty: Math.min(maxQty, Math.max(1, Math.floor(Number(item.qty)))),
+                        note: typeof item.note === 'string' ? item.note.trim().slice(0, 255) : '',
+                    }));
+            } catch (err) {
+                return [];
+            }
+        };
+
+        let draftItems = loadDraftItems();
+
+        const saveDraftItems = () => {
+            try {
+                if (!draftItems.length) {
+                    sessionStorage.removeItem(draftStorageKey);
+                    return;
+                }
+                const payload = draftItems.map(({ dish_id, name, qty, note }) => ({
+                    dish_id,
+                    name,
+                    qty,
+                    note,
+                }));
+                sessionStorage.setItem(draftStorageKey, JSON.stringify(payload));
+            } catch (err) {
+                // Bỏ qua nếu trình duyệt chặn sessionStorage
+            }
+        };
+
+        const getDraftTotalQty = () => draftItems.reduce((sum, item) => sum + item.qty, 0);
 
         let activeCatKey = null;
         let qtyDigits = '';
-        let selectedItem = null; // { id, name, qty, status, canCancel }
+        let selectedItem = null; // { kind: 'sent' | 'draft', id, name, qty, status, canCancel }
         let tapChain = Promise.resolve();
 
         const getCurrentQty = () => {
@@ -321,14 +383,19 @@
 
         const syncSelectedUI = () => {
             posShell.querySelectorAll('.pos-bill-items .order-food').forEach((row) => {
-                const isMatch = selectedItem && row.dataset.itemId === selectedItem.id;
+                const isMatch = selectedItem && (
+                    selectedItem.kind === 'draft'
+                        ? row.dataset.draftKey === selectedItem.id
+                        : (!row.dataset.draftKey && row.dataset.itemId === selectedItem.id)
+                );
                 row.classList.toggle('is-selected', Boolean(isMatch));
             });
 
             if (selectedBanner && selectedLabel) {
                 if (selectedItem) {
                     selectedBanner.hidden = false;
-                    selectedLabel.textContent = `Đang chọn: ${selectedItem.name} (SL: ${selectedItem.qty})`;
+                    const suffix = selectedItem.kind === 'draft' ? ' · Nháp' : '';
+                    selectedLabel.textContent = `Đang chọn: ${selectedItem.name} (SL: ${selectedItem.qty}${suffix})`;
                 } else {
                     selectedBanner.hidden = true;
                 }
@@ -350,23 +417,188 @@
             syncSelectedUI();
         };
 
-        posShell.addEventListener('pos:bill-refreshed', () => {
-            if (selectedItem) {
-                const matchingRow = posShell.querySelector(`.pos-bill-items .order-food[data-item-id="${selectedItem.id}"]`);
-                if (matchingRow) {
-                    selectedItem = {
-                        id: matchingRow.dataset.itemId,
-                        name: matchingRow.dataset.itemName,
-                        qty: parseInt(matchingRow.dataset.itemQty || '1', 10),
-                        status: matchingRow.dataset.itemStatus || 'pending',
-                        canCancel: matchingRow.dataset.canCancel === '1',
-                    };
-                } else {
-                    selectedItem = null;
+        const buildDraftRowElement = (item) => {
+            const row = document.createElement('div');
+            row.className = 'order-food order-food-draft';
+            row.dataset.draftRow = '1';
+            row.dataset.draftKey = item.key;
+            row.dataset.itemName = item.name;
+            row.dataset.itemQty = String(item.qty);
+            row.dataset.itemStatus = 'draft';
+            row.dataset.canCancel = '1';
+
+            const main = document.createElement('div');
+            main.className = 'pos-bill-row-main';
+
+            const qtyEl = document.createElement('span');
+            qtyEl.className = 'pos-bill-qty';
+            qtyEl.textContent = `${item.qty} ×`;
+
+            const nameWrap = document.createElement('div');
+            nameWrap.className = 'pos-bill-name-wrap';
+
+            const nameEl = document.createElement('b');
+            nameEl.textContent = item.name;
+
+            const subEl = document.createElement('div');
+            subEl.className = 'pos-bill-sub';
+
+            const badge = document.createElement('span');
+            badge.className = 'pos-status-mini status-draft';
+            badge.textContent = 'Nháp · Chưa gửi';
+            subEl.appendChild(badge);
+
+            if (item.note) {
+                const noteSpan = document.createElement('span');
+                noteSpan.textContent = `· ${item.note}`;
+                subEl.appendChild(noteSpan);
+            }
+
+            nameWrap.appendChild(nameEl);
+            nameWrap.appendChild(subEl);
+            main.appendChild(qtyEl);
+            main.appendChild(nameWrap);
+
+            const amountEl = document.createElement('span');
+            amountEl.className = 'pos-bill-amount is-draft';
+            amountEl.title = 'Chưa tính tiền cho đến khi bấm Xác nhận';
+            amountEl.textContent = '—';
+
+            row.appendChild(main);
+            row.appendChild(amountEl);
+            return row;
+        };
+
+        const renderDraftUI = () => {
+            const scrollBox = posShell.querySelector('[data-pos-bill-scroll]');
+            if (scrollBox) {
+                scrollBox.querySelectorAll('[data-pos-draft-divider], [data-draft-row], [data-draft-key], .order-food-draft, [data-draft-list]').forEach((el) => el.remove());
+                const emptyBox = scrollBox.querySelector('.pos-bill-empty');
+
+                if (draftItems.length > 0) {
+                    if (emptyBox) emptyBox.hidden = true;
+                    let listEl = scrollBox.querySelector('.order-food-list');
+                    if (!listEl) {
+                        listEl = document.createElement('div');
+                        listEl.className = 'order-food-list';
+                        listEl.dataset.draftList = '1';
+                        scrollBox.appendChild(listEl);
+                    }
+
+                    const divider = document.createElement('div');
+                    divider.className = 'pos-draft-divider';
+                    divider.dataset.posDraftDivider = '1';
+                    const dividerText = document.createElement('span');
+                    dividerText.textContent = `Món nháp chưa gửi bếp (${getDraftTotalQty()} phần)`;
+                    divider.appendChild(dividerText);
+                    listEl.appendChild(divider);
+
+                    draftItems.forEach((item) => listEl.appendChild(buildDraftRowElement(item)));
+                } else if (emptyBox) {
+                    emptyBox.hidden = false;
                 }
             }
+
+            const totalDraftQty = getDraftTotalQty();
+            const draftSummaryRow = posShell.querySelector('[data-pos-draft-summary]');
+            const draftCountEl = posShell.querySelector('[data-pos-draft-count]');
+            if (draftSummaryRow) {
+                draftSummaryRow.hidden = totalDraftQty === 0;
+            }
+            if (draftCountEl) {
+                draftCountEl.textContent = `${totalDraftQty} phần`;
+            }
+
+            const confirmBtn = posShell.querySelector('[data-pos-confirm-draft]');
+            const confirmLabel = posShell.querySelector('[data-pos-confirm-label]');
+            if (confirmBtn) {
+                confirmBtn.disabled = submittingDraft || totalDraftQty === 0;
+            }
+            if (confirmLabel) {
+                confirmLabel.textContent = submittingDraft
+                    ? 'Đang gửi...'
+                    : (totalDraftQty > 0 ? `Xác nhận (${totalDraftQty})` : 'Xác nhận');
+            }
+
+            const paymentLink = posShell.querySelector('[data-pos-payment-link]');
+            if (paymentLink) {
+                paymentLink.classList.toggle('is-draft-blocked', totalDraftQty > 0);
+            }
+
             syncSelectedUI();
+        };
+
+        const addDishToDraft = (dishId, dishLabel, qty, note) => {
+            const cleanNote = (note || '').trim().slice(0, 255);
+            let remaining = Math.max(1, qty);
+
+            for (const item of draftItems) {
+                if (remaining <= 0) break;
+                if (item.dish_id === dishId && item.note === cleanNote && item.qty < maxQty) {
+                    const room = maxQty - item.qty;
+                    const take = Math.min(room, remaining);
+                    item.qty += take;
+                    remaining -= take;
+                }
+            }
+
+            while (remaining > 0) {
+                const take = Math.min(maxQty, remaining);
+                draftItems.push({
+                    key: `draft_${draftSeq++}`,
+                    dish_id: dishId,
+                    name: dishLabel,
+                    qty: take,
+                    note: cleanNote,
+                });
+                remaining -= take;
+            }
+
+            saveDraftItems();
+            renderDraftUI();
+
+            const scrollBox = posShell.querySelector('[data-pos-bill-scroll]');
+            if (scrollBox) {
+                scrollBox.scrollTop = scrollBox.scrollHeight;
+            }
+        };
+
+        posShell.addEventListener('pos:bill-refreshed', () => {
+            if (selectedItem) {
+                if (selectedItem.kind === 'draft') {
+                    const matchingDraft = draftItems.find((item) => item.key === selectedItem.id);
+                    if (matchingDraft) {
+                        selectedItem = {
+                            kind: 'draft',
+                            id: matchingDraft.key,
+                            name: matchingDraft.name,
+                            qty: matchingDraft.qty,
+                            status: 'draft',
+                            canCancel: true,
+                        };
+                    } else {
+                        selectedItem = null;
+                    }
+                } else {
+                    const matchingRow = posShell.querySelector(`.pos-bill-items .order-food:not([data-draft-key])[data-item-id="${selectedItem.id}"]`);
+                    if (matchingRow) {
+                        selectedItem = {
+                            kind: 'sent',
+                            id: matchingRow.dataset.itemId,
+                            name: matchingRow.dataset.itemName,
+                            qty: parseInt(matchingRow.dataset.itemQty || '1', 10),
+                            status: matchingRow.dataset.itemStatus || 'pending',
+                            canCancel: matchingRow.dataset.canCancel === '1',
+                        };
+                    } else {
+                        selectedItem = null;
+                    }
+                }
+            }
+            renderDraftUI();
         });
+
+        renderDraftUI();
 
         const showCategories = () => {
             activeCatKey = null;
@@ -418,15 +650,20 @@
             const row = event.target.closest('.pos-bill-items .order-food');
             if (!row) return;
 
-            if (selectedItem && selectedItem.id === row.dataset.itemId) {
+            const isDraft = Boolean(row.dataset.draftKey);
+            const rowKey = isDraft ? row.dataset.draftKey : row.dataset.itemId;
+            const rowKind = isDraft ? 'draft' : 'sent';
+
+            if (selectedItem && selectedItem.kind === rowKind && selectedItem.id === rowKey) {
                 clearSelection();
             } else {
                 selectedItem = {
-                    id: row.dataset.itemId,
+                    kind: rowKind,
+                    id: rowKey,
                     name: row.dataset.itemName,
                     qty: parseInt(row.dataset.itemQty || '1', 10),
-                    status: row.dataset.itemStatus || 'pending',
-                    canCancel: row.dataset.canCancel === '1',
+                    status: row.dataset.itemStatus || (isDraft ? 'draft' : 'pending'),
+                    canCancel: isDraft ? true : (row.dataset.canCancel === '1'),
                 };
                 syncSelectedUI();
             }
@@ -459,9 +696,15 @@
             const val = Math.min(max, Math.max(1, parseInt(cancelQtyInput.value || '1', 10)));
             cancelQtyInput.value = String(val);
             if (cancelSummary) {
-                cancelSummary.textContent = val >= max
-                    ? `Sẽ hủy toàn bộ ${max} phần "${selectedItem.name}"`
-                    : `Sẽ hủy ${val}/${max} phần (còn lại ${max - val} phần)`;
+                if (selectedItem.kind === 'draft') {
+                    cancelSummary.textContent = val >= max
+                        ? `Sẽ xóa toàn bộ ${max} phần "${selectedItem.name}" khỏi giỏ nháp`
+                        : `Sẽ giảm ${val}/${max} phần (còn lại ${max - val} phần trong giỏ nháp)`;
+                } else {
+                    cancelSummary.textContent = val >= max
+                        ? `Sẽ hủy toàn bộ ${max} phần "${selectedItem.name}"`
+                        : `Sẽ hủy ${val}/${max} phần (còn lại ${max - val} phần)`;
+                }
             }
             if (cancelQuickRow) {
                 cancelQuickRow.querySelectorAll('.pos-cancel-quick-btn').forEach((b) => {
@@ -473,13 +716,21 @@
         const openCancelDialogForSelected = () => {
             if (!selectedItem || !cancelDialog) return;
 
-            if (!canCancelPage) {
+            const isDraft = selectedItem.kind === 'draft';
+            if (!isDraft && !canCancelPage) {
                 showMessage('Chỉ Quản trị viên mới được hủy món. Cần hủy món, vui lòng báo quản lý.');
                 return;
             }
-            if (!selectedItem.canCancel) {
+            if (!isDraft && !selectedItem.canCancel) {
                 showMessage('Món này đã phục vụ hoặc không thể hủy.');
                 return;
+            }
+
+            if (cancelHeading) {
+                cancelHeading.textContent = isDraft ? 'Giảm / xóa món nháp' : 'Xác nhận hủy / giảm món';
+            }
+            if (cancelSubmitBtn) {
+                cancelSubmitBtn.textContent = isDraft ? 'Xác nhận xóa' : 'Xác nhận hủy';
             }
 
             const max = Math.max(1, selectedItem.qty);
@@ -532,6 +783,25 @@
             const qtyToCancel = Math.min(selectedItem.qty, Math.max(1, parseInt(cancelQtyInput.value || '1', 10)));
             const targetName = selectedItem.name;
 
+            if (selectedItem.kind === 'draft') {
+                const idx = draftItems.findIndex((item) => item.key === selectedItem.id);
+                if (idx !== -1) {
+                    if (qtyToCancel >= draftItems[idx].qty) {
+                        draftItems.splice(idx, 1);
+                    } else {
+                        draftItems[idx].qty -= qtyToCancel;
+                    }
+                    saveDraftItems();
+                }
+                cancelDialog.close();
+                qtyDigits = '';
+                renderQty();
+                clearSelection();
+                renderDraftUI();
+                showMessage(`Đã xóa ${qtyToCancel} phần "${targetName}" khỏi giỏ nháp`);
+                return;
+            }
+
             if (cancelSubmitBtn) cancelSubmitBtn.disabled = true;
             busy = true;
             const res = await callApi('cancel', {
@@ -581,11 +851,12 @@
             });
         });
 
-        // Tap nhiều lần liên tục vào ô món -> xếp hàng gọi tuần tự, KHÔNG thoát khỏi danh mục hiện tại
+        // Tap ô món trên lưới -> thêm vào giỏ nháp (KHÔNG gửi thẳng KDS cho đến khi bấm Xác nhận)
         posShell.querySelectorAll('[data-pos-dish-id]').forEach((btn) => {
             btn.addEventListener('click', () => {
                 if (btn.disabled) return;
-                const dishId = btn.dataset.posDishId;
+                const dishId = Number(btn.dataset.posDishId || 0);
+                if (!dishId) return;
                 const dishLabel = btn.dataset.dishLabel || 'Món';
                 const qty = getCurrentQty();
                 const note = noteInput ? noteInput.value.trim() : '';
@@ -593,21 +864,66 @@
                 qtyDigits = '';
                 renderQty();
 
-                tapChain = tapChain.then(async () => {
-                    busy = true;
-                    const result = await callApi('add', {
-                        table: tableCode,
-                        dish_id: dishId,
-                        qty,
-                        note,
-                    });
-                    busy = false;
-                    if (result) {
-                        await refreshList();
-                        showMessage(`Đã thêm ${dishLabel} (×${qty})`);
-                    }
-                });
+                addDishToDraft(dishId, dishLabel, qty, note);
+                showMessage(`Đã thêm ${dishLabel} (×${qty}) vào giỏ nháp`);
             });
+        });
+
+        // Xác nhận gửi toàn bộ giỏ nháp lên KDS trong 1 giao dịch nguyên lô
+        posShell.addEventListener('click', async (event) => {
+            const confirmBtn = event.target.closest('[data-pos-confirm-draft]');
+            if (confirmBtn) {
+                if (submittingDraft || !draftItems.length) return;
+
+                const sentQty = getDraftTotalQty();
+                const payload = draftItems.map(({ dish_id, qty, note }) => ({
+                    dish_id,
+                    qty,
+                    note,
+                }));
+
+                submittingDraft = true;
+                busy = true;
+                renderDraftUI();
+
+                const result = await callApi('add_batch', {
+                    table: tableCode,
+                    items: JSON.stringify(payload),
+                });
+
+                submittingDraft = false;
+                busy = false;
+
+                if (result) {
+                    draftItems = [];
+                    saveDraftItems();
+                    if (selectedItem && selectedItem.kind === 'draft') {
+                        selectedItem = null;
+                    }
+                    await refreshList();
+                    renderDraftUI();
+                    showMessage(`Đã gửi ${result.total_qty ?? sentQty} phần lên KDS`);
+                } else {
+                    renderDraftUI();
+                }
+                return;
+            }
+
+            const paymentLink = event.target.closest('[data-pos-payment-link]');
+            if (paymentLink && getDraftTotalQty() > 0) {
+                event.preventDefault();
+                showMessage(`Còn ${getDraftTotalQty()} phần nháp chưa gửi bếp. Vui lòng bấm Xác nhận hoặc xóa hết món nháp trước khi thanh toán.`);
+                return;
+            }
+
+            const navLink = event.target.closest('a[href]');
+            if (navLink && !navLink.matches('[data-pos-payment-link]') && getDraftTotalQty() > 0) {
+                const href = navLink.getAttribute('href') || '';
+                if (href.includes('page=staff') || href.includes('page=kitchen')) {
+                    const ok = confirm(`Bàn ${tableCode} còn ${getDraftTotalQty()} phần nháp chưa gửi bếp.\nBạn có chắc muốn rời trang?\n(Món nháp vẫn được giữ tạm trong tab này khi quay lại.)`);
+                    if (!ok) event.preventDefault();
+                }
+            }
         });
 
         // Quản lý đổi vé / chọn menu & thêm vé Buffet trực tiếp trên POS 3 cột

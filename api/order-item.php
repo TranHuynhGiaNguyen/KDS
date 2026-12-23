@@ -17,9 +17,10 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respondJson(405, ['error' => 'Phương thức không hợp lệ.']);
 }
 
-const ORDER_API_ACTIONS = ['add', 'add_buffet_ticket', 'cancel'];
+const ORDER_API_ACTIONS = ['add', 'add_batch', 'add_buffet_ticket', 'cancel'];
 const ORDER_API_DENIED_MESSAGES = [
     'add'               => 'Bạn không có quyền thêm món vào bàn.',
+    'add_batch'         => 'Bạn không có quyền thêm món vào bàn.',
     'add_buffet_ticket' => 'Bạn không có quyền thêm vé buffet vào bàn.',
     'cancel'            => 'Chỉ Quản trị viên mới được hủy món.',
 ];
@@ -30,7 +31,7 @@ if (!in_array($action, ORDER_API_ACTIONS, true)) {
     respondJson(400, ['error' => 'Thao tác không hợp lệ.']);
 }
 
-$permAction = $action === 'add_buffet_ticket' ? 'add' : $action;
+$permAction = in_array($action, ['add_batch', 'add_buffet_ticket'], true) ? 'add' : $action;
 if (!canRoleDoOrderAction(currentRole(), $permAction)) {
     respondJson(403, ['error' => ORDER_API_DENIED_MESSAGES[$action]]);
 }
@@ -49,6 +50,24 @@ try {
         );
 
         respondJson(200, ['ok' => true, 'item_id' => $itemId]);
+    }
+
+    if ($action === 'add_batch') {
+        $rawItems = (string) ($_POST['items'] ?? '');
+        $decoded  = json_decode($rawItems, true);
+        $isList   = is_array($decoded) && ($decoded === [] || array_keys($decoded) === range(0, count($decoded) - 1));
+        if (!$isList) {
+            respondJson(400, ['error' => 'Danh sách món nháp không hợp lệ.']);
+        }
+
+        $res = addOrderItemsBatch(
+            $pdo,
+            strtoupper(trim((string) ($_POST['table'] ?? ''))),
+            $decoded,
+            (int) $_SESSION['user_id']
+        );
+
+        respondJson(200, $res);
     }
 
     if ($action === 'add_buffet_ticket') {

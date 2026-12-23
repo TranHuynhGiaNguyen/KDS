@@ -621,6 +621,36 @@
     border-left-color: #16a34a;
 }
 
+.pos-bill-items .order-food.order-food-draft {
+    background: #fff7ed;
+    border-left: 4px dashed #ea580c;
+    border-top: 1px dashed #fed7aa;
+    border-bottom: 1px dashed #fed7aa;
+}
+
+.pos-bill-items .order-food.order-food-draft:nth-child(even) {
+    background: #fffaf5;
+}
+
+.pos-bill-items .order-food.order-food-draft:hover {
+    background: #ffedd5;
+}
+
+.pos-draft-divider {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 14px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: .02em;
+    text-transform: uppercase;
+    color: #c2410c;
+    background: #ffedd5;
+    border-top: 1px dashed #fdba74;
+    border-bottom: 1px dashed #fdba74;
+}
+
 .pos-bill-items .order-food.is-selected {
     background: #eff6ff !important;
     border-left: 5px solid #2563eb !important;
@@ -750,6 +780,17 @@
     background: #fef3c7;
 }
 
+.pos-status-mini.status-draft {
+    color: #c2410c;
+    background: #ffedd5;
+    border: 1px solid #fdba74;
+}
+
+.pos-bill-amount.is-draft {
+    color: #c2410c;
+    font-weight: 700;
+}
+
 .pos-bill-amount {
     font-weight: 800;
     font-size: 13px;
@@ -845,6 +886,15 @@
 .pos-total-row b {
     color: #f8fafc;
     font-weight: 600;
+}
+
+.pos-total-row.pos-draft-count-row {
+    color: #fed7aa;
+}
+
+.pos-total-row.pos-draft-count-row b {
+    color: #fdba74;
+    font-weight: 800;
 }
 
 .pos-total-row.grand {
@@ -1272,6 +1322,34 @@
     gap: 10px;
 }
 
+.pos-confirm-orange {
+    min-width: 146px;
+    min-height: 54px;
+    border: 0;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #ea580c 0%, #f97316 100%);
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 0 22px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, .28);
+}
+
+.pos-confirm-orange:hover:not(:disabled) {
+    filter: brightness(1.06);
+}
+
+.pos-confirm-orange:disabled {
+    opacity: .42;
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
 .pos-confirm-green {
     min-width: 146px;
     min-height: 54px;
@@ -1298,6 +1376,13 @@
 .pos-confirm-green.is-disabled {
     opacity: .42;
     pointer-events: none;
+    box-shadow: none;
+}
+
+.pos-confirm-green.is-draft-blocked {
+    opacity: .68;
+    pointer-events: auto;
+    cursor: not-allowed;
     box-shadow: none;
 }
 
